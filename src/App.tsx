@@ -74,6 +74,11 @@ import {
   markBatch3SeedApplied,
   mergeBatch3Patients,
 } from './seedPatientsBatch3';
+import {
+  hasAppliedOumaimaSatSeed,
+  markOumaimaSatSeedApplied,
+  mergeOumaimaSaturdaySchedule,
+} from './seedScheduleOumaimaSat';
 import type {
   AiExerciseRequestPayload,
   AiSettings,
@@ -316,15 +321,32 @@ export default function App() {
                 workingDb = r3.nextDb;
                 totalAdded += r3.addedCount;
               }
+              let satAdded = 0;
+              if (!hasAppliedOumaimaSatSeed(cloudScope)) {
+                const rSat = mergeOumaimaSaturdaySchedule(workingDb);
+                if (rSat.ready) {
+                  markOumaimaSatSeedApplied(cloudScope);
+                  workingDb = rSat.nextDb;
+                  satAdded = rSat.addedCount;
+                }
+              }
               let didSeedNow = false;
-              if (totalAdded > 0) {
+              if (totalAdded > 0 || satAdded > 0) {
                 didSeedNow = true;
                 void commitDB(workingDb);
-                showToast(
-                  workingDb.lang === 'ar'
-                    ? `تمت إضافة ${totalAdded} مريضاً (القوائم A–Z).`
-                    : `${totalAdded} patients (listes A–Z) ajoutés.`,
-                );
+                if (satAdded > 0 && totalAdded === 0) {
+                  showToast(
+                    workingDb.lang === 'ar'
+                      ? `تمت إضافة ${satAdded} حصة لبرنامج السبت (عشوش أميمة).`
+                      : `${satAdded} séances ajoutées au planning du samedi (عشوش أميمة).`,
+                  );
+                } else if (totalAdded > 0) {
+                  showToast(
+                    workingDb.lang === 'ar'
+                      ? `تمت إضافة ${totalAdded} مريضاً (القوائم A–Z).`
+                      : `${totalAdded} patients (listes A–Z) ajoutés.`,
+                  );
+                }
               }
               setCloudError('');
               if (justSignedInToastRef.current) {
@@ -381,13 +403,30 @@ export default function App() {
       workingDb = r3.nextDb;
       totalAdded += r3.addedCount;
     }
-    if (totalAdded > 0) {
+    let satAdded = 0;
+    if (!hasAppliedOumaimaSatSeed('local')) {
+      const rSat = mergeOumaimaSaturdaySchedule(workingDb);
+      if (rSat.ready) {
+        markOumaimaSatSeedApplied('local');
+        workingDb = rSat.nextDb;
+        satAdded = rSat.addedCount;
+      }
+    }
+    if (totalAdded > 0 || satAdded > 0) {
       void commitDB(workingDb);
-      showToast(
-        workingDb.lang === 'ar'
-          ? `تمت إضافة ${totalAdded} مريضاً (القوائم A–Z).`
-          : `${totalAdded} patients (listes A–Z) ajoutés.`,
-      );
+      if (satAdded > 0 && totalAdded === 0) {
+        showToast(
+          workingDb.lang === 'ar'
+            ? `تمت إضافة ${satAdded} حصة لبرنامج السبت (عشوش أميمة).`
+            : `${satAdded} séances ajoutées au planning du samedi (عشوش أميمة).`,
+        );
+      } else if (totalAdded > 0) {
+        showToast(
+          workingDb.lang === 'ar'
+            ? `تمت إضافة ${totalAdded} مريضاً (القوائم A–Z).`
+            : `${totalAdded} patients (listes A–Z) ajoutés.`,
+        );
+      }
     }
   }, [authReady, cloudUser, isLocked, commitDB, showToast]);
 
