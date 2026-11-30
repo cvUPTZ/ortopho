@@ -2,21 +2,29 @@ import type {Cabinet, Lang, Patient, Rdv} from './types';
 import {formatDateLong} from './utils';
 
 export function normalizeAlgeriaPhone(raw: string): string | null {
-  let digits = raw.replace(/\D/g, '');
-  if (!digits) return null;
+  const segments = raw
+    .split(/[\/,;|]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const candidates = segments.length > 0 ? segments : [raw];
 
-  if (digits.startsWith('00')) {
-    digits = digits.slice(2);
-  } else if (digits.startsWith('0')) {
-    digits = '213' + digits.slice(1);
-  } else if (digits.length === 9) {
-    digits = '213' + digits;
-  }
+  for (const part of candidates) {
+    let digits = part.replace(/\D/g, '');
+    if (!digits) continue;
 
-  if (digits.length < 11 || digits.length > 15) {
-    return null;
+    if (digits.startsWith('00')) {
+      digits = digits.slice(2);
+    } else if (digits.startsWith('0')) {
+      digits = '213' + digits.slice(1);
+    } else if (digits.length === 9) {
+      digits = '213' + digits;
+    }
+
+    if (digits.length >= 11 && digits.length <= 15) {
+      return digits;
+    }
   }
-  return digits;
+  return null;
 }
 
 const DEFAULT_WA_FR =

@@ -59,6 +59,16 @@ import {
   todayISO,
   unlockStoredDB,
 } from './storage';
+import {
+  hasAppliedSectionASeed,
+  markSectionASeedApplied,
+  mergeSectionAPatients,
+} from './seedPatientsSectionA';
+import {
+  hasAppliedBatch2Seed,
+  markBatch2SeedApplied,
+  mergeBatch2Patients,
+} from './seedPatientsBatch2';
 import type {
   AiExerciseRequestPayload,
   AiSettings,
@@ -280,11 +290,40 @@ export default function App() {
                   void saveDB(remoteDb, activePin);
                 }
               }
-            }
-            setCloudError('');
-            if (justSignedInToastRef.current) {
-              justSignedInToastRef.current = false;
-              showToast(t('cloudConnectedToast'));
+              const cloudScope = `uid_${cloudUser.uid}`;
+              let workingDb = remoteDb;
+              let totalAdded = 0;
+              if (!hasAppliedSectionASeed(cloudScope)) {
+                markSectionASeedApplied(cloudScope);
+                const r1 = mergeSectionAPatients(workingDb);
+                workingDb = r1.nextDb;
+                totalAdded += r1.addedCount;
+              }
+              if (!hasAppliedBatch2Seed(cloudScope)) {
+                markBatch2SeedApplied(cloudScope);
+                const r2 = mergeBatch2Patients(workingDb);
+                workingDb = r2.nextDb;
+                totalAdded += r2.addedCount;
+              }
+              let didSeedNow = false;
+              if (totalAdded > 0) {
+                didSeedNow = true;
+                void commitDB(workingDb);
+                showToast(
+                  workingDb.lang === 'ar'
+                    ? `تمت إضافة ${totalAdded} مريضاً (القائمة A/B).`
+                    : `${totalAdded} patients (listes A/B) ajoutés.`,
+                );
+              }
+              setCloudError('');
+              if (justSignedInToastRef.current) {
+                justSignedInToastRef.current = false;
+                if (!didSeedNow) {
+                  showToast(t('cloudConnectedToast'));
+                }
+              }
+            } else {
+              setCloudError('');
             }
           },
           (err) => {
@@ -306,7 +345,34 @@ export default function App() {
       cancelled = true;
       unsubFirestore?.();
     };
-  }, [cloudUser, isLocked, activePin, storageBlocked, showToast, t]);
+  }, [cloudUser, isLocked, activePin, storageBlocked, commitDB, showToast, t]);
+
+  // One-time import of Section A & B patient lists when running in local-only mode
+  useEffect(() => {
+    if (!authReady || cloudUser || isLocked) return;
+    let workingDb = dbRef.current;
+    let totalAdded = 0;
+    if (!hasAppliedSectionASeed('local')) {
+      markSectionASeedApplied('local');
+      const r1 = mergeSectionAPatients(workingDb);
+      workingDb = r1.nextDb;
+      totalAdded += r1.addedCount;
+    }
+    if (!hasAppliedBatch2Seed('local')) {
+      markBatch2SeedApplied('local');
+      const r2 = mergeBatch2Patients(workingDb);
+      workingDb = r2.nextDb;
+      totalAdded += r2.addedCount;
+    }
+    if (totalAdded > 0) {
+      void commitDB(workingDb);
+      showToast(
+        workingDb.lang === 'ar'
+          ? `تمت إضافة ${totalAdded} مريضاً (القائمة A/B).`
+          : `${totalAdded} patients (listes A/B) ajoutés.`,
+      );
+    }
+  }, [authReady, cloudUser, isLocked, commitDB, showToast]);
 
   const handleCloudSignIn = async () => {
     if (cloudSigningIn) return;
