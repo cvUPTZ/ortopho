@@ -80,6 +80,11 @@ import {
   markOumaimaSatSeedApplied,
   mergeOumaimaSaturdaySchedule,
 } from './seedScheduleOumaimaSat';
+import {
+  hasAppliedFullPlanningsSeed,
+  markFullPlanningsSeedApplied,
+  mergeFullPlanningsSchedule,
+} from './seedPlanningsFull';
 import type {
   AiExerciseRequestPayload,
   AiSettings,
@@ -336,11 +341,24 @@ export default function App() {
                   satAdded = rSat.addedCount;
                 }
               }
+              let fullPlanAdded = 0;
+              if (!hasAppliedFullPlanningsSeed(cloudScope)) {
+                markFullPlanningsSeedApplied(cloudScope);
+                const rFull = mergeFullPlanningsSchedule(workingDb);
+                workingDb = rFull.nextDb;
+                fullPlanAdded = rFull.addedRdvCount;
+              }
               let didSeedNow = false;
-              if (totalAdded > 0 || satAdded > 0) {
+              if (totalAdded > 0 || satAdded > 0 || fullPlanAdded > 0) {
                 didSeedNow = true;
                 void commitDB(workingDb);
-                if (satAdded > 0 && totalAdded === 0) {
+                if (fullPlanAdded > 0) {
+                  showToast(
+                    workingDb.lang === 'ar'
+                      ? `تم استيراد ${fullPlanAdded + satAdded} حصة عبر جميع البرامج الأسبوعية.`
+                      : `${fullPlanAdded + satAdded} séances importées dans les plannings hebdomadaires.`,
+                  );
+                } else if (satAdded > 0 && totalAdded === 0) {
                   showToast(
                     workingDb.lang === 'ar'
                       ? `تمت إضافة ${satAdded} حصة لبرنامج السبت (عشوش أميمة).`
@@ -418,9 +436,22 @@ export default function App() {
         satAdded = rSat.addedCount;
       }
     }
-    if (totalAdded > 0 || satAdded > 0) {
+    let fullPlanAdded = 0;
+    if (!hasAppliedFullPlanningsSeed('local')) {
+      markFullPlanningsSeedApplied('local');
+      const rFull = mergeFullPlanningsSchedule(workingDb);
+      workingDb = rFull.nextDb;
+      fullPlanAdded = rFull.addedRdvCount;
+    }
+    if (totalAdded > 0 || satAdded > 0 || fullPlanAdded > 0) {
       void commitDB(workingDb);
-      if (satAdded > 0 && totalAdded === 0) {
+      if (fullPlanAdded > 0) {
+        showToast(
+          workingDb.lang === 'ar'
+            ? `تم استيراد ${fullPlanAdded + satAdded} حصة عبر جميع البرامج الأسبوعية.`
+            : `${fullPlanAdded + satAdded} séances importées dans les plannings hebdomadaires.`,
+        );
+      } else if (satAdded > 0 && totalAdded === 0) {
         showToast(
           workingDb.lang === 'ar'
             ? `تمت إضافة ${satAdded} حصة لبرنامج السبت (عشوش أميمة).`
