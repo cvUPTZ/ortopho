@@ -520,11 +520,8 @@ export const PrintContainer: React.FC<PrintContainerProps> = ({db, doc, t}) => {
           r.date <= weekEnd &&
           r.statut !== 'absent',
       );
-      const hasSat = staffRdvs.some((r) => r.date === daysAll[5]);
-      const hasSun = staffRdvs.some((r) => r.date === daysAll[6]);
-      const cols = daysAll.slice(0, 5);
-      if (hasSat) cols.push(daysAll[5]);
-      if (hasSun) cols.push(daysAll[6]);
+      // Always print the full 7-day week (Mon–Sun) matching the week date range
+      const cols = daysAll;
 
       const slotTimes = Array.from(new Set(staffRdvs.map((r) => r.heure))).sort();
       const subtitle = `${t('planningHeader')} : ${st.nom} · ${t('weekRangePrefix')} ${formatDateShort(
@@ -538,14 +535,23 @@ export const PrintContainer: React.FC<PrintContainerProps> = ({db, doc, t}) => {
         <div className="hidden print-only bg-white text-black">
           <PrintHeader db={db} docTitle={`${t('planningHeader')} : ${st.nom}`} subtitle={subtitle} />
 
-          <table className="w-full border-collapse text-xs">
+          <table className="w-full table-fixed border-collapse text-[11px] leading-snug">
+            <colgroup>
+              <col className="w-[6%]" />
+              {cols.map((d) => (
+                <col key={d} className="w-[13.42%]" />
+              ))}
+            </colgroup>
             <thead>
-              <tr className="border-b-2 border-black">
-                <th className="border border-neutral-400 px-2 py-1.5 text-start w-16">
+              <tr className="border-b-2 border-black bg-neutral-100">
+                <th className="border border-neutral-400 px-1.5 py-2 text-start font-bold">
                   {t('timeLabel')}
                 </th>
                 {cols.map((d) => (
-                  <th key={d} className="border border-neutral-400 px-2 py-1.5 text-start">
+                  <th
+                    key={d}
+                    className="border border-neutral-400 px-1.5 py-2 text-start font-bold"
+                  >
                     {formatDayMonth(d, lang)}
                   </th>
                 ))}
@@ -564,7 +570,7 @@ export const PrintContainer: React.FC<PrintContainerProps> = ({db, doc, t}) => {
               ) : (
                 slotTimes.map((heure) => (
                   <tr key={heure}>
-                    <td className="border border-neutral-300 px-2 py-1.5 font-semibold tabular-nums align-top">
+                    <td className="border border-neutral-300 px-1.5 py-2 font-semibold tabular-nums align-top whitespace-nowrap bg-neutral-50/70">
                       {heure}
                     </td>
                     {cols.map((d) => {
@@ -572,24 +578,29 @@ export const PrintContainer: React.FC<PrintContainerProps> = ({db, doc, t}) => {
                         (r) => r.date === d && r.heure === heure,
                       );
                       return (
-                        <td key={d} className="border border-neutral-300 px-2 py-1.5 align-top">
+                        <td
+                          key={d}
+                          className="border border-neutral-300 px-1.5 py-1.5 align-top break-words"
+                        >
                           {cellRdvs.map((r) => {
                             const pat = db.patients.find((p) => p.id === r.pid);
                             const endTime = minutesToTime(timeToMinutes(r.heure) + r.dur);
                             return (
                               <div
                                 key={r.id}
-                                className={`mb-1 last:mb-0 ${r.kind === 'diag' ? 'italic' : ''}`}
+                                className={`mb-1.5 last:mb-0 ${r.kind === 'diag' ? 'italic' : ''}`}
                               >
-                                <span className="tabular-nums font-medium">
+                                <div className="text-[9.5px] tabular-nums font-semibold text-neutral-700 leading-tight">
                                   {r.heure}–{endTime}
-                                </span>{' '}
-                                <span>{pat?.nom ?? ''}</span>
-                                {r.kind === 'diag' && (
-                                  <span className="ms-1 text-[10px] border border-neutral-500 px-1 rounded">
-                                    {t('kind_diag')}
-                                  </span>
-                                )}
+                                  {r.kind === 'diag' && (
+                                    <span className="ms-1 text-[8.5px] font-normal border border-neutral-500 px-1 rounded">
+                                      {t('kind_diag')}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="font-medium text-black leading-tight mt-0.5 break-words">
+                                  {pat?.nom ?? ''}
+                                </div>
                               </div>
                             );
                           })}
@@ -613,11 +624,8 @@ export const PrintContainer: React.FC<PrintContainerProps> = ({db, doc, t}) => {
     );
     const staffIds = new Set(db.staff.map((s) => s.id));
     const hasUnassigned = weekRdvs.some((r) => !r.th || !staffIds.has(r.th));
-    const hasSat = weekRdvs.some((r) => r.date === daysAll[5]);
-    const hasSun = weekRdvs.some((r) => r.date === daysAll[6]);
-    const dayRows = daysAll.slice(0, 5);
-    if (hasSat) dayRows.push(daysAll[5]);
-    if (hasSun) dayRows.push(daysAll[6]);
+    // Always print all 7 days of the week (Mon–Sun)
+    const dayRows = daysAll;
 
     const specialtyGroups = groupStaffBySpecialite(
       db.staff,
@@ -666,11 +674,17 @@ export const PrintContainer: React.FC<PrintContainerProps> = ({db, doc, t}) => {
       <div className="hidden print-only bg-white text-black">
         <PrintHeader db={db} docTitle={t('weeklyPlanning')} subtitle={subtitle} />
 
-        <table className="w-full border-collapse text-xs">
+        <table className="w-full table-fixed border-collapse text-[11px] leading-snug">
+          <colgroup>
+            <col className="w-[104px]" />
+            {columns.map((col) => (
+              <col key={col.id} />
+            ))}
+          </colgroup>
           <thead>
             {hasSpecialties && (
               <tr className="border-b border-neutral-400 bg-neutral-100">
-                <th rowSpan={2} className="border border-neutral-400 px-2 py-1.5 text-start w-24">
+                <th rowSpan={2} className="border border-neutral-400 px-2 py-1.5 text-start font-bold">
                   {t('colDate')}
                 </th>
                 {(() => {
@@ -692,7 +706,7 @@ export const PrintContainer: React.FC<PrintContainerProps> = ({db, doc, t}) => {
                     <th
                       key={sp.key}
                       colSpan={sp.count}
-                      className="border border-neutral-400 px-2 py-1 text-start text-[10px] font-bold uppercase"
+                      className="border border-neutral-400 px-2 py-1 text-start text-[10px] font-bold uppercase break-words"
                     >
                       {sp.label}
                       {sp.tarif !== null ? ` · ${formatCurrency(sp.tarif, lang)}` : ''}
@@ -701,15 +715,18 @@ export const PrintContainer: React.FC<PrintContainerProps> = ({db, doc, t}) => {
                 })()}
               </tr>
             )}
-            <tr className="border-b-2 border-black">
+            <tr className="border-b-2 border-black bg-neutral-100">
               {!hasSpecialties && (
-                <th className="border border-neutral-400 px-2 py-1.5 text-start w-24">
+                <th className="border border-neutral-400 px-2 py-1.5 text-start font-bold">
                   {t('colDate')}
                 </th>
               )}
               {columns.map((col) => (
-                <th key={col.id} className="border border-neutral-400 px-2 py-1.5 text-start">
-                  <div>{col.nom}</div>
+                <th
+                  key={col.id}
+                  className="border border-neutral-400 px-2 py-1.5 text-start break-words"
+                >
+                  <div className="font-bold">{col.nom}</div>
                   {col.tarif !== null && (
                     <div className="text-[10px] font-normal text-neutral-700 tabular-nums">
                       {formatCurrency(col.tarif, lang)}
@@ -722,7 +739,7 @@ export const PrintContainer: React.FC<PrintContainerProps> = ({db, doc, t}) => {
           <tbody>
             {dayRows.map((d) => (
               <tr key={d}>
-                <td className="border border-neutral-300 px-2 py-1.5 font-semibold align-top">
+                <td className="border border-neutral-300 px-2 py-2 font-semibold align-top bg-neutral-50/70">
                   {formatDayMonth(d, lang)}
                 </td>
                 {columns.map((col) => {
@@ -734,7 +751,10 @@ export const PrintContainer: React.FC<PrintContainerProps> = ({db, doc, t}) => {
                     )
                     .sort((a, b) => a.heure.localeCompare(b.heure));
                   return (
-                    <td key={col.id} className="border border-neutral-300 px-2 py-1.5 align-top">
+                    <td
+                      key={col.id}
+                      className="border border-neutral-300 px-1.5 py-1.5 align-top break-words"
+                    >
                       {cellRdvs.length === 0 ? (
                         <span className="text-neutral-400">—</span>
                       ) : (
@@ -744,17 +764,19 @@ export const PrintContainer: React.FC<PrintContainerProps> = ({db, doc, t}) => {
                           return (
                             <div
                               key={r.id}
-                              className={`mb-1 last:mb-0 ${r.kind === 'diag' ? 'italic' : ''}`}
+                              className={`mb-1.5 last:mb-0 ${r.kind === 'diag' ? 'italic' : ''}`}
                             >
-                              <span className="tabular-nums font-medium">
+                              <div className="text-[9.5px] tabular-nums font-semibold text-neutral-700 leading-tight">
                                 {r.heure}–{endTime}
-                              </span>{' '}
-                              <span>{pat?.nom ?? ''}</span>
-                              {r.kind === 'diag' && (
-                                <span className="ms-1 text-[10px] border border-neutral-500 px-1 rounded">
-                                  {t('kind_diag')}
-                                </span>
-                              )}
+                                {r.kind === 'diag' && (
+                                  <span className="ms-1 text-[8.5px] font-normal border border-neutral-500 px-1 rounded">
+                                    {t('kind_diag')}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="font-medium text-black leading-tight mt-0.5 break-words">
+                                {pat?.nom ?? ''}
+                              </div>
                             </div>
                           );
                         })

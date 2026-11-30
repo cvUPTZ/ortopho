@@ -10,7 +10,7 @@ export function setPrintPageOrientation(landscape: boolean): void {
     document.head.appendChild(el);
   }
   el.textContent = landscape
-    ? '@page { size: A4 landscape; margin: 12mm; }'
+    ? '@page { size: A4 landscape; margin: 8mm; }'
     : '@page { size: A4 portrait; margin: 15mm; }';
 }
 

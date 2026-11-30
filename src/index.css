@@ -64,6 +64,8 @@
     color: #000000 !important;
     font-size: 11pt;
     line-height: 1.45;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 
   .no-print {
@@ -72,6 +74,15 @@
 
   .print-only {
     display: block !important;
+  }
+
+  .print-only table thead {
+    display: table-header-group;
+  }
+
+  .print-only table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   .print-page-break {
