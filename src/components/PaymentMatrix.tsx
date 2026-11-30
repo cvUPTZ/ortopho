@@ -14,6 +14,7 @@ import {
   Search,
 } from 'lucide-react';
 import type {TranslationKey} from '../i18n';
+import {scorePatientMatch} from '../patientSearch';
 import type {BillingMode, DB, Patient, Rdv} from '../types';
 import {
   formatCurrency,
@@ -22,7 +23,6 @@ import {
   getDomainById,
   getStaffDomain,
   getStaffName,
-  normalizeSearch,
   rdvBilledAmount,
   rdvPaidTotal,
   sortPatientsByName,
@@ -411,18 +411,27 @@ export const PaymentMatrix: React.FC<PaymentMatrixProps> = ({
     t,
   ]);
 
-  // Apply search + payment status filter
+  // Apply search + payment status filter (prefix-first ranking)
   const visibleRows = useMemo(() => {
-    const q = normalizeSearch(query);
-    return allRows.filter((row) => {
-      if (statusFilter === 'unpaid' && row.remaining <= 0) return false;
-      if (statusFilter === 'paid' && !(row.billed > 0 && row.remaining <= 0)) return false;
-      if (!q) return true;
-      const haystack = normalizeSearch(
-        `${row.patient.nom} ${row.patient.tel} ${row.patient.parent} ${row.subtitle}`,
-      );
-      return haystack.includes(q);
-    });
+    const trimmed = query.trim();
+    const matched: Array<{row: (typeof allRows)[number]; score: number; index: number}> = [];
+    for (let i = 0; i < allRows.length; i++) {
+      const row = allRows[i];
+      if (statusFilter === 'unpaid' && row.remaining <= 0) continue;
+      if (statusFilter === 'paid' && !(row.billed > 0 && row.remaining <= 0)) continue;
+      if (!trimmed) {
+        matched.push({row, score: 0, index: i});
+        continue;
+      }
+      const score = scorePatientMatch(row.patient, trimmed, row.subtitle);
+      if (score !== null) {
+        matched.push({row, score, index: i});
+      }
+    }
+    if (trimmed) {
+      matched.sort((a, b) => (a.score !== b.score ? a.score - b.score : a.index - b.index));
+    }
+    return matched.map((m) => m.row);
   }, [allRows, statusFilter, query]);
 
   const totalPages = Math.max(1, Math.ceil(visibleRows.length / PAGE_SIZE));

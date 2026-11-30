@@ -304,7 +304,11 @@ const fr = {
   orientSubmit: 'Créer le programme et orienter',
 
   // Patients view & dialog
-  searchPatientsPlaceholder: 'Rechercher par nom, téléphone ou parent…',
+  searchPatientsPlaceholder: 'Tapez les premières lettres du nom ou du téléphone…',
+  clearSearch: 'Effacer la recherche',
+  resetSearch: 'Réinitialiser',
+  typeToSearchPatient: 'Tapez les premières lettres du patient…',
+  filterByInitialLabel: 'Filtrer par initiale',
   colPatient: 'Patient',
   colAge: 'Âge',
   colPhone: 'Téléphone',
@@ -900,7 +904,11 @@ const ar: typeof fr = {
   orientSubmit: 'إنشاء البرنامج والتوجيه',
 
   // Patients view & dialog
-  searchPatientsPlaceholder: 'ابحث بالاسم، الهاتف أو الولي…',
+  searchPatientsPlaceholder: 'اكتب الحروف الأولى من الاسم أو رقم الهاتف…',
+  clearSearch: 'مسح البحث',
+  resetSearch: 'إعادة تعيين',
+  typeToSearchPatient: 'اكتب الحروف الأولى لاسم المريض…',
+  filterByInitialLabel: 'تصفية حسب الحرف الأول',
   colPatient: 'المريض',
   colAge: 'السن',
   colPhone: 'الهاتف',

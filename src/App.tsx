@@ -69,6 +69,11 @@ import {
   markBatch2SeedApplied,
   mergeBatch2Patients,
 } from './seedPatientsBatch2';
+import {
+  hasAppliedBatch3Seed,
+  markBatch3SeedApplied,
+  mergeBatch3Patients,
+} from './seedPatientsBatch3';
 import type {
   AiExerciseRequestPayload,
   AiSettings,
@@ -305,14 +310,20 @@ export default function App() {
                 workingDb = r2.nextDb;
                 totalAdded += r2.addedCount;
               }
+              if (!hasAppliedBatch3Seed(cloudScope)) {
+                markBatch3SeedApplied(cloudScope);
+                const r3 = mergeBatch3Patients(workingDb);
+                workingDb = r3.nextDb;
+                totalAdded += r3.addedCount;
+              }
               let didSeedNow = false;
               if (totalAdded > 0) {
                 didSeedNow = true;
                 void commitDB(workingDb);
                 showToast(
                   workingDb.lang === 'ar'
-                    ? `تمت إضافة ${totalAdded} مريضاً (القائمة A/B).`
-                    : `${totalAdded} patients (listes A/B) ajoutés.`,
+                    ? `تمت إضافة ${totalAdded} مريضاً (القوائم A–Z).`
+                    : `${totalAdded} patients (listes A–Z) ajoutés.`,
                 );
               }
               setCloudError('');
@@ -364,12 +375,18 @@ export default function App() {
       workingDb = r2.nextDb;
       totalAdded += r2.addedCount;
     }
+    if (!hasAppliedBatch3Seed('local')) {
+      markBatch3SeedApplied('local');
+      const r3 = mergeBatch3Patients(workingDb);
+      workingDb = r3.nextDb;
+      totalAdded += r3.addedCount;
+    }
     if (totalAdded > 0) {
       void commitDB(workingDb);
       showToast(
         workingDb.lang === 'ar'
-          ? `تمت إضافة ${totalAdded} مريضاً (القائمة A/B).`
-          : `${totalAdded} patients (listes A/B) ajoutés.`,
+          ? `تمت إضافة ${totalAdded} مريضاً (القوائم A–Z).`
+          : `${totalAdded} patients (listes A–Z) ajoutés.`,
       );
     }
   }, [authReady, cloudUser, isLocked, commitDB, showToast]);

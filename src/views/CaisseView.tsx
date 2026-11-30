@@ -17,11 +17,11 @@ import {
   formatCurrency,
   formatDateShort,
   formatMonthYear,
-  normalizeSearch,
   patientFinancials,
   rdvPaidTotal,
   sortPatientsByName,
 } from '../utils';
+import {scorePatientMatch} from '../patientSearch';
 
 interface CaisseViewProps {
   db: DB;
@@ -93,7 +93,7 @@ export const CaisseView: React.FC<CaisseViewProps> = ({
       map.set(r.pid, list);
     }
 
-    const q = normalizeSearch(ledgerQuery);
+    const trimmed = ledgerQuery.trim();
     const groups: GroupedMonthlyPatient[] = [];
     for (const [pid, sessions] of map.entries()) {
       const patient = patientMap.get(pid);
@@ -115,9 +115,8 @@ export const CaisseView: React.FC<CaisseViewProps> = ({
       if (ledgerStatus === 'unpaid' && remaining <= 0) continue;
       if (ledgerStatus === 'paid' && remaining > 0) continue;
 
-      if (q) {
-        const hay = normalizeSearch(`${patient.nom} ${patient.tel} ${patient.parent}`);
-        if (!hay.includes(q)) continue;
+      if (trimmed && scorePatientMatch(patient, trimmed) === null) {
+        continue;
       }
 
       groups.push({patient, billingMode, sessions, billed, paid, remaining, unpaidIds});
@@ -154,16 +153,15 @@ export const CaisseView: React.FC<CaisseViewProps> = ({
   }, [month, ledgerQuery, ledgerStatus, ledgerBilling]);
 
   const patientBalances = useMemo(() => {
-    const q = normalizeSearch(ledgerQuery);
+    const trimmed = ledgerQuery.trim();
     const list: {patient: Patient; balance: number; unpaidIds: string[]}[] = [];
     for (const p of sortPatientsByName(db.patients, lang)) {
       if (ledgerBilling !== 'all') {
         const mode: BillingMode = p.billingMode === 'session' ? 'session' : 'monthly';
         if (mode !== ledgerBilling) continue;
       }
-      if (q) {
-        const hay = normalizeSearch(`${p.nom} ${p.tel} ${p.parent}`);
-        if (!hay.includes(q)) continue;
+      if (trimmed && scorePatientMatch(p, trimmed) === null) {
+        continue;
       }
       const fin = patientFinancials(db, p.id);
       if (fin.balance !== 0) {

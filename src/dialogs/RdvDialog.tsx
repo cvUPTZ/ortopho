@@ -2,6 +2,7 @@ import React, {useEffect, useMemo, useState} from 'react';
 import {Plus, Printer, Receipt, Trash2} from 'lucide-react';
 import {ConfirmDialog} from '../components/ConfirmDialog';
 import {Modal} from '../components/Modal';
+import {PatientCombobox} from '../components/PatientCombobox';
 import {TherapistSelectOptions} from '../components/TherapistSelectOptions';
 import type {TranslationKey} from '../i18n';
 import {makeId, todayISO} from '../storage';
@@ -17,7 +18,6 @@ import {
   hasOverlap,
   parseISODateLocal,
   rdvPaidTotal,
-  sortPatientsByName,
 } from '../utils';
 
 export interface RdvSeed {
@@ -141,8 +141,6 @@ export const RdvDialog: React.FC<RdvDialogProps> = ({
       (isNew && repeatWeekly && !seed?.repeatWeekly)
     );
   }, [form, initialForm, isNew, repeatWeekly, seed?.repeatWeekly]);
-
-  const sortedPatients = useMemo(() => sortPatientsByName(db.patients, lang), [db.patients, lang]);
 
   const paidTotal = rdvPaidTotal(form);
   const remaining = form.tarif - paidTotal;
@@ -323,12 +321,14 @@ export const RdvDialog: React.FC<RdvDialogProps> = ({
               <label htmlFor="rdv-pid" className="block text-sm font-medium mb-1">
                 {t('patientLabel')} *
               </label>
-              <select
+              <PatientCombobox
                 id="rdv-pid"
                 required
+                patients={db.patients}
                 value={form.pid}
-                onChange={(e) => {
-                  const pid = e.target.value;
+                lang={lang}
+                t={t}
+                onChange={(pid) => {
                   const pat = db.patients.find((p) => p.id === pid);
                   setForm((prev) => {
                     const nextTh = prev.th || pat?.th || '';
@@ -357,15 +357,7 @@ export const RdvDialog: React.FC<RdvDialogProps> = ({
                   });
                   if (error) setError('');
                 }}
-                className="w-full min-h-11 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
-              >
-                <option value="">{t('selectPatientPlaceholder')}</option>
-                {sortedPatients.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.nom}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
 
             <div>
