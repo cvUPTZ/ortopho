@@ -131,6 +131,70 @@ export function minutesToTime(totalMin: number): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
+export function buildPlanningSlotMinutes(
+  h1: string,
+  h2: string,
+  dur: number,
+  rdvs: Rdv[],
+): number[] {
+  const set = new Set<number>();
+  const h1Min = timeToMinutes(h1 || '08:00');
+  const h2Min = timeToMinutes(h2 || '17:00');
+  const step = Math.min(120, Math.max(15, Math.round(dur) || 30));
+  if (h2Min > h1Min) {
+    for (let m = h1Min; m + step <= h2Min; m += step) {
+      set.add(m);
+    }
+  }
+  for (const r of rdvs) {
+    set.add(timeToMinutes(r.heure));
+  }
+  return Array.from(set).sort((a, b) => a - b);
+}
+
+export function computeFreeIntervals(
+  dayRdvs: Rdv[],
+  h1: string,
+  h2: string,
+  minGapMin = 15,
+): Array<{start: string; end: string}> {
+  const h1Min = timeToMinutes(h1 || '08:00');
+  const h2Min = timeToMinutes(h2 || '17:00');
+  if (h2Min <= h1Min) return [];
+
+  const busy = dayRdvs
+    .map((r) => {
+      const s = timeToMinutes(r.heure);
+      const e = s + Math.max(5, Number(r.dur) || 30);
+      return {start: Math.max(h1Min, s), end: Math.min(h2Min, e)};
+    })
+    .filter((iv) => iv.end > iv.start)
+    .sort((a, b) => a.start - b.start);
+
+  const merged: Array<{start: number; end: number}> = [];
+  for (const iv of busy) {
+    const last = merged[merged.length - 1];
+    if (last && iv.start <= last.end) {
+      last.end = Math.max(last.end, iv.end);
+    } else {
+      merged.push({start: iv.start, end: iv.end});
+    }
+  }
+
+  const free: Array<{start: string; end: string}> = [];
+  let cursor = h1Min;
+  for (const iv of merged) {
+    if (iv.start - cursor >= minGapMin) {
+      free.push({start: minutesToTime(cursor), end: minutesToTime(iv.start)});
+    }
+    cursor = Math.max(cursor, iv.end);
+  }
+  if (h2Min - cursor >= minGapMin) {
+    free.push({start: minutesToTime(cursor), end: minutesToTime(h2Min)});
+  }
+  return free;
+}
+
 export function rdvPaidTotal(rdv: Rdv): number {
   return rdv.pay.reduce((acc, p) => acc + p.m, 0);
 }

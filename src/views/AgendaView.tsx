@@ -17,6 +17,8 @@ import {todayISO} from '../storage';
 import type {DB, Rdv} from '../types';
 import {
   addDaysISO,
+  buildPlanningSlotMinutes,
+  computeFreeIntervals,
   formatCurrency,
   formatDateLong,
   formatDateShort,
@@ -1162,6 +1164,25 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                                     );
                                   })}
 
+                                  {!col.isUnassigned &&
+                                    (() => {
+                                      const freeIntervals = computeFreeIntervals(
+                                        cellRdvs,
+                                        db.cab.h1 || '08:00',
+                                        db.cab.h2 || '17:00',
+                                        Math.min(15, slotDur),
+                                      );
+                                      if (freeIntervals.length === 0) return null;
+                                      return (
+                                        <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums leading-snug pt-0.5">
+                                          <span className="font-medium">{t('freeSlot')} :</span>{' '}
+                                          {freeIntervals
+                                            .map((iv) => `${iv.start}–${iv.end}`)
+                                            .join(' · ')}
+                                        </div>
+                                      );
+                                    })()}
+
                                   {!col.isUnassigned && (
                                     <button
                                       type="button"
@@ -1195,7 +1216,12 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
               const selectedStaff = db.staff.find((s) => s.id === effectiveFilterTh) ?? db.staff[0];
               const selectedDom = getStaffDomain(db.domains, selectedStaff);
               const staffRdvs = weekAllRdvs.filter((r) => r.th === selectedStaff.id);
-              const slotTimes = Array.from(new Set(staffRdvs.map((r) => r.heure))).sort();
+              const slotMinutes = buildPlanningSlotMinutes(
+                db.cab.h1 || '08:00',
+                db.cab.h2 || '17:00',
+                slotDur,
+                staffRdvs,
+              );
 
               return (
                 <section className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
@@ -1261,7 +1287,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                        {slotTimes.length === 0 ? (
+                        {slotMinutes.length === 0 ? (
                           <tr>
                             <td
                               colSpan={weekDayRows.length + 1}
@@ -1271,50 +1297,85 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                             </td>
                           </tr>
                         ) : (
-                          slotTimes.map((heure) => (
-                            <tr key={heure}>
-                              <td className="px-3 py-2 font-semibold tabular-nums align-top text-slate-600 dark:text-slate-300">
-                                {heure}
-                              </td>
-                              {weekDayRows.map((d) => {
-                                const cellRdvs = staffRdvs.filter(
-                                  (r) => r.date === d && r.heure === heure,
-                                );
-                                return (
-                                  <td key={d} className="px-2 py-1.5 align-top">
-                                    <div className="space-y-1">
-                                      {cellRdvs.map((r) => {
-                                        const patName = getPatientName(db, r.pid);
-                                        const endTime = minutesToTime(
-                                          timeToMinutes(r.heure) + r.dur,
-                                        );
-                                        return (
-                                          <button
-                                            key={r.id}
-                                            type="button"
-                                            onClick={() => onOpenRdv(r)}
-                                            className={`block w-full rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-2 py-1 text-start hover:border-blue-500 transition-colors ${
-                                              r.kind === 'diag' ? 'italic' : ''
-                                            }`}
-                                          >
-                                            <div className="tabular-nums font-semibold">
-                                              {r.heure}–{endTime}
-                                            </div>
-                                            <div className="truncate">{patName}</div>
-                                            {r.kind === 'diag' && (
-                                              <span className="inline-block mt-0.5 text-[10px] font-medium text-blue-700 dark:text-blue-300">
-                                                {t('kind_diag')}
-                                              </span>
-                                            )}
-                                          </button>
-                                        );
-                                      })}
-                                    </div>
-                                  </td>
-                                );
-                              })}
-                            </tr>
-                          ))
+                          slotMinutes.map((slotMin) => {
+                            const heure = minutesToTime(slotMin);
+                            return (
+                              <tr key={heure}>
+                                <td className="px-3 py-2 font-semibold tabular-nums align-top text-slate-600 dark:text-slate-300">
+                                  {heure}
+                                </td>
+                                {weekDayRows.map((d) => {
+                                  const startingRdvs = staffRdvs.filter(
+                                    (r) => r.date === d && timeToMinutes(r.heure) === slotMin,
+                                  );
+                                  const ongoingRdvs =
+                                    startingRdvs.length === 0
+                                      ? staffRdvs.filter((r) => {
+                                          if (r.date !== d) return false;
+                                          const start = timeToMinutes(r.heure);
+                                          const end = start + Math.max(5, Number(r.dur) || 30);
+                                          return start < slotMin && end > slotMin;
+                                        })
+                                      : [];
+
+                                  return (
+                                    <td key={d} className="px-2 py-1.5 align-top">
+                                      {startingRdvs.length > 0 ? (
+                                        <div className="space-y-1">
+                                          {startingRdvs.map((r) => {
+                                            const patName = getPatientName(db, r.pid);
+                                            const endTime = minutesToTime(
+                                              timeToMinutes(r.heure) + r.dur,
+                                            );
+                                            return (
+                                              <button
+                                                key={r.id}
+                                                type="button"
+                                                onClick={() => onOpenRdv(r)}
+                                                className={`block w-full rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-2 py-1 text-start hover:border-blue-500 transition-colors ${
+                                                  r.kind === 'diag' ? 'italic' : ''
+                                                }`}
+                                              >
+                                                <div className="tabular-nums font-semibold">
+                                                  {r.heure}–{endTime}
+                                                </div>
+                                                <div className="truncate">{patName}</div>
+                                                {r.kind === 'diag' && (
+                                                  <span className="inline-block mt-0.5 text-[10px] font-medium text-blue-700 dark:text-blue-300">
+                                                    {t('kind_diag')}
+                                                  </span>
+                                                )}
+                                              </button>
+                                            );
+                                          })}
+                                        </div>
+                                      ) : ongoingRdvs.length > 0 ? (
+                                        <div className="flex min-h-8 items-center justify-center rounded-md bg-slate-100/70 dark:bg-slate-800/40 text-slate-400 dark:text-slate-500">
+                                          ↳
+                                        </div>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            onOpenRdv(null, {
+                                              date: d,
+                                              heure,
+                                              th: selectedStaff.id,
+                                              domainId: selectedDom?.id,
+                                            })
+                                          }
+                                          className="flex w-full min-h-8 items-center justify-center gap-1 rounded border border-dashed border-slate-200 dark:border-slate-800 px-2 py-1 text-[11px] text-slate-400 dark:text-slate-500 hover:border-slate-400 hover:text-slate-700 dark:hover:text-slate-300 transition-colors"
+                                        >
+                                          <Plus className="h-3 w-3" />
+                                          <span>{t('freeSlot')}</span>
+                                        </button>
+                                      )}
+                                    </td>
+                                  );
+                                })}
+                              </tr>
+                            );
+                          })
                         )}
                       </tbody>
                     </table>

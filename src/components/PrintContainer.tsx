@@ -5,6 +5,8 @@ import {parseTemplateSections} from '../templates';
 import type {DB, PrintDoc, Rdv} from '../types';
 import {
   addDaysISO,
+  buildPlanningSlotMinutes,
+  computeFreeIntervals,
   formatAge,
   formatCurrency,
   formatDateLong,
@@ -25,48 +27,65 @@ interface PrintContainerProps {
   t: (key: TranslationKey) => string;
 }
 
-const PrintHeader: React.FC<{db: DB; docTitle: string; subtitle?: string}> = ({
-  db,
-  docTitle,
-  subtitle,
-}) => {
+const PrintHeader: React.FC<{
+  db: DB;
+  docTitle: string;
+  subtitle?: string;
+  compact?: boolean;
+}> = ({db, docTitle, subtitle, compact = false}) => {
   const {cab} = db;
   return (
-    <header className="border-b-2 border-black pb-3 mb-4 flex items-start justify-between gap-4">
+    <header
+      className={`border-b-2 border-black flex items-start justify-between gap-4 ${
+        compact ? 'pb-2 mb-2.5' : 'pb-3 mb-4'
+      }`}
+    >
       <div className="flex items-start gap-3">
         {cab.logo && (
           <img
             src={cab.logo}
             alt={cab.nom || 'Logo'}
-            className="h-14 w-14 object-contain shrink-0"
+            className={compact ? 'h-10 w-10 object-contain shrink-0' : 'h-14 w-14 object-contain shrink-0'}
           />
         )}
         <div>
-          <div className="text-base font-bold text-black">
+          <div className={compact ? 'text-sm font-bold text-black' : 'text-base font-bold text-black'}>
             {cab.nom || (db.lang === 'ar' ? 'عيادة الأرطوفونيا' : 'Cabinet d’orthophonie')}
           </div>
           {cab.pra && <div className="text-xs font-medium text-black">{cab.pra}</div>}
-          {cab.addr && <div className="text-xs text-neutral-700">{cab.addr}</div>}
-          {cab.tel && <div className="text-xs text-neutral-700 tabular-nums">{cab.tel}</div>}
+          {cab.addr && <div className="text-[11px] text-neutral-700">{cab.addr}</div>}
+          {cab.tel && <div className="text-[11px] text-neutral-700 tabular-nums">{cab.tel}</div>}
           {cab.legal && <div className="text-[10px] text-neutral-600 mt-0.5">{cab.legal}</div>}
         </div>
       </div>
       <div className="text-end shrink-0">
-        <div className="text-base font-bold text-black">{docTitle}</div>
-        {subtitle && <div className="text-xs text-neutral-700 mt-0.5 tabular-nums">{subtitle}</div>}
+        <div className={compact ? 'text-sm font-bold text-black' : 'text-base font-bold text-black'}>
+          {docTitle}
+        </div>
+        {subtitle && <div className="text-[11px] text-neutral-700 mt-0.5 tabular-nums">{subtitle}</div>}
       </div>
     </header>
   );
 };
 
-const PrintFooter: React.FC<{db: DB; t: (key: TranslationKey) => string}> = ({db, t}) => {
+const PrintFooter: React.FC<{db: DB; t: (key: TranslationKey) => string; compact?: boolean}> = ({
+  db,
+  t,
+  compact = false,
+}) => {
   return (
-    <footer className="mt-8 pt-4 border-t border-neutral-300 flex items-start justify-between gap-8 print-avoid-break">
+    <footer
+      className={`border-t border-neutral-300 flex items-start justify-between gap-8 print-avoid-break ${
+        compact ? 'mt-4 pt-2' : 'mt-8 pt-4'
+      }`}
+    >
       <div className="text-xs text-neutral-600">
         {t('printGeneratedOn')} {formatDateShort(todayISO(), db.lang)}
       </div>
       <div className="w-56 text-center">
-        <div className="text-xs font-semibold text-black mb-14">{t('printSignatureLabel')}</div>
+        <div className={`text-xs font-semibold text-black ${compact ? 'mb-8' : 'mb-14'}`}>
+          {t('printSignatureLabel')}
+        </div>
         <div className="border-t border-neutral-400" />
       </div>
     </footer>
@@ -522,8 +541,13 @@ export const PrintContainer: React.FC<PrintContainerProps> = ({db, doc, t}) => {
       );
       // Always print the full 7-day week (Mon–Sun) matching the week date range
       const cols = daysAll;
-
-      const slotTimes = Array.from(new Set(staffRdvs.map((r) => r.heure))).sort();
+      const slotDur = Math.min(120, Math.max(15, Number(db.cab.dur) || 30));
+      const slotMinutes = buildPlanningSlotMinutes(
+        db.cab.h1 || '08:00',
+        db.cab.h2 || '17:00',
+        slotDur,
+        staffRdvs,
+      );
       const subtitle = `${t('planningHeader')} : ${st.nom} · ${t('weekRangePrefix')} ${formatDateShort(
         doc.weekStart,
         lang,
@@ -533,9 +557,14 @@ export const PrintContainer: React.FC<PrintContainerProps> = ({db, doc, t}) => {
 
       return (
         <div className="hidden print-only bg-white text-black">
-          <PrintHeader db={db} docTitle={`${t('planningHeader')} : ${st.nom}`} subtitle={subtitle} />
+          <PrintHeader
+            db={db}
+            docTitle={`${t('planningHeader')} : ${st.nom}`}
+            subtitle={subtitle}
+            compact
+          />
 
-          <table className="w-full table-fixed border-collapse text-[11px] leading-snug">
+          <table className="w-full table-fixed border-collapse text-[10px] leading-tight">
             <colgroup>
               <col className="w-[6%]" />
               {cols.map((d) => (
@@ -544,13 +573,13 @@ export const PrintContainer: React.FC<PrintContainerProps> = ({db, doc, t}) => {
             </colgroup>
             <thead>
               <tr className="border-b-2 border-black bg-neutral-100">
-                <th className="border border-neutral-400 px-1.5 py-2 text-start font-bold">
+                <th className="border border-neutral-400 px-1.5 py-1.5 text-start font-bold">
                   {t('timeLabel')}
                 </th>
                 {cols.map((d) => (
                   <th
                     key={d}
-                    className="border border-neutral-400 px-1.5 py-2 text-start font-bold"
+                    className="border border-neutral-400 px-1.5 py-1.5 text-start font-bold"
                   >
                     {formatDayMonth(d, lang)}
                   </th>
@@ -558,7 +587,7 @@ export const PrintContainer: React.FC<PrintContainerProps> = ({db, doc, t}) => {
               </tr>
             </thead>
             <tbody>
-              {slotTimes.length === 0 ? (
+              {slotMinutes.length === 0 ? (
                 <tr>
                   <td
                     colSpan={cols.length + 1}
@@ -568,52 +597,87 @@ export const PrintContainer: React.FC<PrintContainerProps> = ({db, doc, t}) => {
                   </td>
                 </tr>
               ) : (
-                slotTimes.map((heure) => (
-                  <tr key={heure}>
-                    <td className="border border-neutral-300 px-1.5 py-2 font-semibold tabular-nums align-top whitespace-nowrap bg-neutral-50/70">
-                      {heure}
-                    </td>
-                    {cols.map((d) => {
-                      const cellRdvs: Rdv[] = staffRdvs.filter(
-                        (r) => r.date === d && r.heure === heure,
-                      );
-                      return (
-                        <td
-                          key={d}
-                          className="border border-neutral-300 px-1.5 py-1.5 align-top break-words"
-                        >
-                          {cellRdvs.map((r) => {
-                            const pat = db.patients.find((p) => p.id === r.pid);
-                            const endTime = minutesToTime(timeToMinutes(r.heure) + r.dur);
-                            return (
-                              <div
-                                key={r.id}
-                                className={`mb-1.5 last:mb-0 ${r.kind === 'diag' ? 'italic' : ''}`}
-                              >
-                                <div className="text-[9.5px] tabular-nums font-semibold text-neutral-700 leading-tight">
-                                  {r.heure}–{endTime}
-                                  {r.kind === 'diag' && (
-                                    <span className="ms-1 text-[8.5px] font-normal border border-neutral-500 px-1 rounded">
-                                      {t('kind_diag')}
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="font-medium text-black leading-tight mt-0.5 break-words">
-                                  {pat?.nom ?? ''}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))
+                slotMinutes.map((slotMin) => {
+                  const heure = minutesToTime(slotMin);
+                  return (
+                    <tr key={heure}>
+                      <td className="border border-neutral-300 px-1.5 py-1 font-semibold tabular-nums align-top whitespace-nowrap bg-neutral-50/70">
+                        {heure}
+                      </td>
+                      {cols.map((d) => {
+                        const startingRdvs: Rdv[] = staffRdvs.filter(
+                          (r) => r.date === d && timeToMinutes(r.heure) === slotMin,
+                        );
+                        const ongoingRdvs: Rdv[] =
+                          startingRdvs.length === 0
+                            ? staffRdvs.filter((r) => {
+                                if (r.date !== d) return false;
+                                const start = timeToMinutes(r.heure);
+                                const end = start + Math.max(5, Number(r.dur) || 30);
+                                return start < slotMin && end > slotMin;
+                              })
+                            : [];
+
+                        if (startingRdvs.length > 0) {
+                          return (
+                            <td
+                              key={d}
+                              className="border border-neutral-300 px-1.5 py-1 align-top break-words bg-neutral-50/40"
+                            >
+                              {startingRdvs.map((r) => {
+                                const pat = db.patients.find((p) => p.id === r.pid);
+                                const endTime = minutesToTime(timeToMinutes(r.heure) + r.dur);
+                                return (
+                                  <div
+                                    key={r.id}
+                                    className={`mb-1 last:mb-0 ${r.kind === 'diag' ? 'italic' : ''}`}
+                                  >
+                                    <div className="text-[9px] tabular-nums font-semibold text-neutral-700 leading-tight">
+                                      {r.heure}–{endTime}
+                                      {r.kind === 'diag' && (
+                                        <span className="ms-1 text-[8px] font-normal border border-neutral-500 px-1 rounded">
+                                          {t('kind_diag')}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="font-medium text-black leading-tight mt-0.5 break-words">
+                                      {pat?.nom ?? ''}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </td>
+                          );
+                        }
+
+                        if (ongoingRdvs.length > 0) {
+                          return (
+                            <td
+                              key={d}
+                              className="border border-neutral-300 px-1.5 py-1 align-middle text-center bg-neutral-100/70 text-[9px] text-neutral-500"
+                            >
+                              ↳
+                            </td>
+                          );
+                        }
+
+                        return (
+                          <td
+                            key={d}
+                            className="border border-neutral-300 px-1.5 py-1 align-middle text-[9px] text-neutral-400"
+                          >
+                            {t('freeSlot')}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
 
-          <PrintFooter db={db} t={t} />
+          <PrintFooter db={db} t={t} compact />
         </div>
       );
     }
@@ -670,11 +734,13 @@ export const PrintContainer: React.FC<PrintContainerProps> = ({db, doc, t}) => {
       'sessionsCount',
     )}`;
 
+    const minFreeGap = Math.min(15, Math.max(5, Number(db.cab.dur) || 30));
+
     return (
       <div className="hidden print-only bg-white text-black">
-        <PrintHeader db={db} docTitle={t('weeklyPlanning')} subtitle={subtitle} />
+        <PrintHeader db={db} docTitle={t('weeklyPlanning')} subtitle={subtitle} compact />
 
-        <table className="w-full table-fixed border-collapse text-[11px] leading-snug">
+        <table className="w-full table-fixed border-collapse text-[10.5px] leading-snug">
           <colgroup>
             <col className="w-[104px]" />
             {columns.map((col) => (
@@ -739,7 +805,7 @@ export const PrintContainer: React.FC<PrintContainerProps> = ({db, doc, t}) => {
           <tbody>
             {dayRows.map((d) => (
               <tr key={d}>
-                <td className="border border-neutral-300 px-2 py-2 font-semibold align-top bg-neutral-50/70">
+                <td className="border border-neutral-300 px-2 py-1.5 font-semibold align-top bg-neutral-50/70">
                   {formatDayMonth(d, lang)}
                 </td>
                 {columns.map((col) => {
@@ -750,37 +816,53 @@ export const PrintContainer: React.FC<PrintContainerProps> = ({db, doc, t}) => {
                         : r.date === d && r.th === col.id,
                     )
                     .sort((a, b) => a.heure.localeCompare(b.heure));
+                  const freeIntervals = col.isUnassigned
+                    ? []
+                    : computeFreeIntervals(
+                        cellRdvs,
+                        db.cab.h1 || '08:00',
+                        db.cab.h2 || '17:00',
+                        minFreeGap,
+                      );
                   return (
                     <td
                       key={col.id}
                       className="border border-neutral-300 px-1.5 py-1.5 align-top break-words"
                     >
-                      {cellRdvs.length === 0 ? (
-                        <span className="text-neutral-400">—</span>
-                      ) : (
-                        cellRdvs.map((r) => {
-                          const pat = db.patients.find((p) => p.id === r.pid);
-                          const endTime = minutesToTime(timeToMinutes(r.heure) + r.dur);
-                          return (
-                            <div
-                              key={r.id}
-                              className={`mb-1.5 last:mb-0 ${r.kind === 'diag' ? 'italic' : ''}`}
-                            >
-                              <div className="text-[9.5px] tabular-nums font-semibold text-neutral-700 leading-tight">
-                                {r.heure}–{endTime}
-                                {r.kind === 'diag' && (
-                                  <span className="ms-1 text-[8.5px] font-normal border border-neutral-500 px-1 rounded">
-                                    {t('kind_diag')}
-                                  </span>
-                                )}
-                              </div>
-                              <div className="font-medium text-black leading-tight mt-0.5 break-words">
-                                {pat?.nom ?? ''}
-                              </div>
+                      {cellRdvs.map((r) => {
+                        const pat = db.patients.find((p) => p.id === r.pid);
+                        const endTime = minutesToTime(timeToMinutes(r.heure) + r.dur);
+                        return (
+                          <div
+                            key={r.id}
+                            className={`mb-1 last:mb-0 ${r.kind === 'diag' ? 'italic' : ''}`}
+                          >
+                            <div className="text-[9px] tabular-nums font-semibold text-neutral-700 leading-tight">
+                              {r.heure}–{endTime}
+                              {r.kind === 'diag' && (
+                                <span className="ms-1 text-[8px] font-normal border border-neutral-500 px-1 rounded">
+                                  {t('kind_diag')}
+                                </span>
+                              )}
                             </div>
-                          );
-                        })
-                      )}
+                            <div className="font-medium text-black leading-tight mt-0.5 break-words">
+                              {pat?.nom ?? ''}
+                            </div>
+                          </div>
+                        );
+                      })}
+                      {freeIntervals.length > 0 ? (
+                        <div
+                          className={`text-[9px] text-neutral-500 tabular-nums leading-snug ${
+                            cellRdvs.length > 0 ? 'mt-1.5 pt-1 border-t border-dashed border-neutral-300' : ''
+                          }`}
+                        >
+                          <span className="font-medium">{t('freeSlot')} :</span>{' '}
+                          {freeIntervals.map((iv) => `${iv.start}–${iv.end}`).join(' · ')}
+                        </div>
+                      ) : cellRdvs.length === 0 ? (
+                        <span className="text-neutral-400">—</span>
+                      ) : null}
                     </td>
                   );
                 })}
@@ -789,7 +871,7 @@ export const PrintContainer: React.FC<PrintContainerProps> = ({db, doc, t}) => {
           </tbody>
         </table>
 
-        <PrintFooter db={db} t={t} />
+        <PrintFooter db={db} t={t} compact />
       </div>
     );
   }
