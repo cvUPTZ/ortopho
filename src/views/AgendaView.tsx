@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   MessageCircle,
+  Mic,
   Plus,
   Printer,
   Users,
@@ -44,6 +45,7 @@ interface AgendaViewProps {
   onQuickStatus: (rdvId: string, statut: 'fait' | 'absent') => void;
   onSendWhatsApp: (rdv: Rdv) => void;
   onPrintPlanning: (weekStart: string, thId?: string) => void;
+  onOpenVoicePlanning: (weekStart: string, thId?: string) => void;
   onOpenTherapists: () => void;
   t: (key: TranslationKey) => string;
 }
@@ -70,6 +72,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
   onQuickStatus,
   onSendWhatsApp,
   onPrintPlanning,
+  onOpenVoicePlanning,
   onOpenTherapists,
   t,
 }) => {
@@ -343,6 +346,15 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onOpenVoicePlanning(weekStart, effectiveFilterTh || undefined)}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+          >
+            <Mic className="h-4 w-4 accent-text" />
+            <span>{t('voicePlanBtn')}</span>
+          </button>
+
           <button
             type="button"
             onClick={onOpenTherapists}

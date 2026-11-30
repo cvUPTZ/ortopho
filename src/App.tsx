@@ -32,6 +32,7 @@ import {PinDialog} from './dialogs/PinDialog';
 import {RdvDialog, type RdvSeed} from './dialogs/RdvDialog';
 import {SettingsDialog} from './dialogs/SettingsDialog';
 import {TherapistsDialog} from './dialogs/TherapistsDialog';
+import {VoicePlanningDialog} from './dialogs/VoicePlanningDialog';
 import {
   auth,
   googleProvider,
@@ -167,6 +168,11 @@ export default function App() {
     focusAi: false,
   });
   const [therapistsOpen, setTherapistsOpen] = useState(false);
+  const [voicePlanDlg, setVoicePlanDlg] = useState<{
+    open: boolean;
+    weekStart: string;
+    defaultTherapistId?: string;
+  }>({open: false, weekStart: todayISO()});
   const [aiSheetDlg, setAiSheetDlg] = useState<{open: boolean; patientId: string | null}>({
     open: false,
     patientId: null,
@@ -704,6 +710,18 @@ export default function App() {
       : db.rdv.map((r) => (r.id === rdvs[0].id ? rdvs[0] : r));
     void commitDB({...db, rdv: nextRdv});
     setRdvDlg({open: false, rdvId: null});
+  };
+
+  const handleSaveVoicePlanningRdvs = (rdvs: Rdv[]) => {
+    if (rdvs.length === 0) return;
+    const snapshot = structuredClone(db);
+    void commitDB({...db, rdv: [...db.rdv, ...rdvs]});
+    const earliest = [...rdvs].sort((a, b) => a.date.localeCompare(b.date))[0];
+    if (earliest?.date) {
+      setSelectedDate(earliest.date);
+    }
+    setVoicePlanDlg((prev) => ({...prev, open: false}));
+    showToast(t('voicePlanAddedToast'), snapshot);
   };
 
   const handleDeleteRdv = (rdvId: string) => {
@@ -1401,6 +1419,9 @@ export default function App() {
               onPrintPlanning={(weekStart, thId) =>
                 triggerPrint({kind: 'planning', weekStart, thId})
               }
+              onOpenVoicePlanning={(weekStart, thId) =>
+                setVoicePlanDlg({open: true, weekStart, defaultTherapistId: thId})
+              }
               onOpenTherapists={() => setTherapistsOpen(true)}
               t={t}
             />
@@ -1576,6 +1597,17 @@ export default function App() {
         db={db}
         onClose={() => setTherapistsOpen(false)}
         onSave={handleSaveTherapists}
+        t={t}
+      />
+
+      <VoicePlanningDialog
+        open={voicePlanDlg.open}
+        db={db}
+        weekStart={voicePlanDlg.weekStart}
+        selectedDate={selectedDate}
+        defaultTherapistId={voicePlanDlg.defaultTherapistId}
+        onClose={() => setVoicePlanDlg((prev) => ({...prev, open: false}))}
+        onConfirmAdd={handleSaveVoicePlanningRdvs}
         t={t}
       />
 

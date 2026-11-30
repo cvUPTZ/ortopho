@@ -715,6 +715,52 @@ const fr = {
     'Erreur réseau lors de la connexion à Google. Vérifiez votre connexion Internet et réessayez.',
   cloudAuthGenericError: 'Échec de la connexion Google.',
   cloudQuotaError: 'Quota Firestore quotidien dépassé. Réessayez demain.',
+
+  // Voice Planning Dictation
+  voicePlanBtn: 'Dictée vocale',
+  voicePlanTitle: 'Dictée vocale du planning',
+  voicePlanSubtitle:
+    'Dictez le thérapeute, le jour, les horaires (début – fin) et les noms des patients',
+  voicePlanExampleHint:
+    'Ex. : « Oumaima Achouche, programme de samedi : de 9h à 9h30 Israa, de 9h30 à 10h Darine et Mohamed… » (FR / AR / Darija)',
+  voicePlanStartRec: 'Commencer la dictée',
+  voicePlanStopRec: 'Arrêter et analyser',
+  voicePlanUploadAudio: 'Importer un audio',
+  voicePlanListeningMsg: 'Écoute en cours… Parlez clairement puis cliquez sur « Arrêter et analyser ».',
+  voicePlanAnalyzingMsg:
+    'Transcription et synchronisation avec votre liste de patients en cours…',
+  voicePlanTranscriptLabel: 'Texte dicté (modifiable ou à coller directement)',
+  voicePlanTranscriptPlaceholder:
+    'Votre dictée apparaîtra ici. Vous pouvez aussi écrire ou coller un planning puis cliquer sur « Analyser »…',
+  voicePlanAnalyzeBtn: 'Analyser le texte',
+  voicePlanReviewTitle: 'Séances détectées',
+  voicePlanSyncedCount: 'patients synchronisés',
+  voicePlanAddRowBtn: 'Ajouter une ligne',
+  voicePlanNoEntries:
+    'Aucune séance détectée. Vérifiez le texte dicté ou ajoutez une ligne manuellement.',
+  voicePlanIncludeRow: 'Inclure cette séance',
+  voicePlanSpokenPrefix: 'Dit :',
+  voicePlanTimeRangeLabel: 'Début – Fin',
+  voicePlanStartTime: 'Heure de début',
+  voicePlanEndTime: 'Heure de fin',
+  voicePlanInvalidTimeShort: 'Horaire invalide',
+  voicePlanInvalidTimeHint: 'Vérifiez les heures de début et de fin.',
+  voicePlanSelectPatientWarn: 'Choisir le patient existant',
+  voicePlanVerifyMatch: 'Correspondance à vérifier',
+  voicePlanOverlapWarn: 'Chevauchement détecté sur ce créneau pour ce thérapeute.',
+  voicePlanUnmatchedHint: 'patient(s) à associer avant l’ajout',
+  voicePlanAddBtnPrefix: 'Ajouter au planning :',
+  voicePlanAddedToast: 'Séances dictées ajoutées au planning.',
+  voicePlanMicUnsupported:
+    'L’enregistrement micro n’est pas pris en charge sur ce navigateur. Importez un fichier audio ou collez le texte ci-dessous.',
+  voicePlanMicDenied:
+    'Accès au microphone refusé. Autorisez le micro dans le navigateur, importez un audio ou saisissez le texte ci-dessous.',
+  voicePlanAudioTooShort: 'Enregistrement trop court. Réessayez en parlant quelques secondes.',
+  voicePlanAudioTooLarge: 'Fichier audio trop volumineux (max 10 Mo).',
+  voicePlanAudioReadErr: 'Impossible de lire le fichier audio.',
+  voicePlanEmptyTextErr: 'Dictez un message ou saisissez un planning avant d’analyser.',
+  voicePlanTimeoutErr: 'Délai dépassé lors de l’analyse audio. Réessayez avec un extrait plus court.',
+  voicePlanCancelled: 'Analyse annulée.',
 };
 
 const ar: typeof fr = {
@@ -1314,6 +1360,50 @@ const ar: typeof fr = {
     'خطأ في الشبكة أثناء الاتصال بـ Google. تحقق من اتصال الإنترنت وحاول مرة أخرى.',
   cloudAuthGenericError: 'فشل تسجيل الدخول عبر Google.',
   cloudQuotaError: 'تم تجاوز الحصة اليومية لـ Firestore. يرجى المحاولة غداً.',
+
+  // Voice Planning Dictation
+  voicePlanBtn: 'إملاء صوتي',
+  voicePlanTitle: 'إملاء البرنامج صوتياً',
+  voicePlanSubtitle:
+    'تحدّث باسم المختص واليوم وأوقات البداية والنهاية وأسماء المرضى لإدراجها مباشرة في البرنامج',
+  voicePlanExampleHint:
+    'مثال: « عشوش أميمة، برنامج السبت: من 9:00 إلى 9:30 إسراء، من 9:30 إلى 10:00 دارين ومحمد… » (عربي / دارجة / فرنسي)',
+  voicePlanStartRec: 'بدء التسجيل الصوتي',
+  voicePlanStopRec: 'إيقاف وتحليل',
+  voicePlanUploadAudio: 'استيراد ملف صوتي',
+  voicePlanListeningMsg: 'جاري الاستماع… تحدّث بوضوح ثم اضغط « إيقاف وتحليل ».',
+  voicePlanAnalyzingMsg: 'جاري تفريغ الصوت ومطابقة الأسماء مع قائمة مرضاك…',
+  voicePlanTranscriptLabel: 'النص المُملى (يمكنك تعديله أو لصقه مباشرة)',
+  voicePlanTranscriptPlaceholder:
+    'سيظهر النص هنا بعد التسجيل. يمكنك أيضاً كتابة أو لصق البرنامج ثم الضغط على « تحليل النص »…',
+  voicePlanAnalyzeBtn: 'تحليل النص',
+  voicePlanReviewTitle: 'الحصص المستخرجة',
+  voicePlanSyncedCount: 'مرضى متطابقون',
+  voicePlanAddRowBtn: 'إضافة سطر',
+  voicePlanNoEntries: 'لم يتم العثور على حصص. راجع النص المُملى أو أضف سطراً يدوياً.',
+  voicePlanIncludeRow: 'تضمين هذه الحصة',
+  voicePlanSpokenPrefix: 'المنطوق:',
+  voicePlanTimeRangeLabel: 'البداية – النهاية',
+  voicePlanStartTime: 'وقت البداية',
+  voicePlanEndTime: 'وقت النهاية',
+  voicePlanInvalidTimeShort: 'توقيت غير صالح',
+  voicePlanInvalidTimeHint: 'تحقق من أوقات البداية والنهاية.',
+  voicePlanSelectPatientWarn: 'اختر المريض من القائمة',
+  voicePlanVerifyMatch: 'تحقق من المطابقة',
+  voicePlanOverlapWarn: 'يوجد تداخل في هذا التوقيت لنفس المختص.',
+  voicePlanUnmatchedHint: 'مريض(مرضى) بحاجة للتأكيد قبل الإضافة',
+  voicePlanAddBtnPrefix: 'إضافة إلى البرنامج:',
+  voicePlanAddedToast: 'تمت إضافة الحصص المُملاة إلى البرنامج.',
+  voicePlanMicUnsupported:
+    'التسجيل بالميكروفون غير مدعوم في هذا المتصفح. يمكنك استيراد ملف صوتي أو لصق النص أدناه.',
+  voicePlanMicDenied:
+    'تم رفض صلاحية الميكروفون. فعّل الميكروفون أو استورد ملفاً صوتياً أو اكتب النص أدناه.',
+  voicePlanAudioTooShort: 'التسجيل قصير جداً. حاول التحدث لبضع ثوانٍ.',
+  voicePlanAudioTooLarge: 'حجم الملف الصوتي كبير جداً (الحد الأقصى 10 ميغابايت).',
+  voicePlanAudioReadErr: 'تعذر قراءة الملف الصوتي.',
+  voicePlanEmptyTextErr: 'قم بالتسجيل الصوتي أو اكتب البرنامج أولاً قبل التحليل.',
+  voicePlanTimeoutErr: 'انتهت مهلة تحليل الصوت. حاول تسجيل مقطع أقصر.',
+  voicePlanCancelled: 'تم إلغاء التحليل.',
 };
 
 export type TranslationKey = keyof typeof fr;
