@@ -138,15 +138,91 @@ function toAiLogFields(l: AiSendLogEntry) {
   });
 }
 
-type BatchOp =
-  | {type: 'set'; ref: ReturnType<typeof subDocRef>; data: Record<string, unknown>}
-  | {type: 'update'; ref: ReturnType<typeof subDocRef>; data: Record<string, unknown>}
-  | {type: 'delete'; ref: ReturnType<typeof subDocRef>};
+export type BatchOp =
+  | {
+      type: 'set';
+      ref: ReturnType<typeof subDocRef>;
+      data: Record<string, unknown>;
+      checkKey?: string;
+    }
+  | {
+      type: 'update';
+      ref: ReturnType<typeof subDocRef>;
+      data: Record<string, unknown>;
+      checkKey?: string;
+    }
+  | {type: 'delete'; ref: ReturnType<typeof subDocRef>; checkKey?: string};
+
+/**
+ * Partitions BatchOps into Firestore writeBatch chunks that stay strictly below:
+ * - 400 operations per batch (Firestore limit is 500)
+ * - 8 distinct `checkKey` values per batch (Firestore security rules allow max 20
+ *   `get()`/`exists()` calls across an entire writeBatch; `rdvs`/`bilans` creates
+ *   call `hasPracticeParent` + `patientExists(pid)`).
+ * Ops carrying a `checkKey` are grouped by `checkKey` first so repeated writes for
+ * the same patient share one cached `exists()` check.
+ */
+export function partitionBatchOps<T extends {checkKey?: string}>(
+  ops: T[],
+  maxOpsPerBatch = 400,
+  maxDistinctCheckKeys = 8,
+): T[][] {
+  if (ops.length === 0) return [];
+
+  const withoutKey: T[] = [];
+  const groupedByKey = new Map<string, T[]>();
+
+  for (const op of ops) {
+    if (op.checkKey) {
+      const list = groupedByKey.get(op.checkKey);
+      if (list) {
+        list.push(op);
+      } else {
+        groupedByKey.set(op.checkKey, [op]);
+      }
+    } else {
+      withoutKey.push(op);
+    }
+  }
+
+  const chunks: T[][] = [];
+
+  for (let i = 0; i < withoutKey.length; i += maxOpsPerBatch) {
+    chunks.push(withoutKey.slice(i, i + maxOpsPerBatch));
+  }
+
+  let currentChunk: T[] = [];
+  let currentKeyCount = 0;
+
+  for (const group of groupedByKey.values()) {
+    let offset = 0;
+    while (offset < group.length) {
+      const needNewChunk =
+        currentChunk.length >= maxOpsPerBatch || currentKeyCount >= maxDistinctCheckKeys;
+      if (needNewChunk && currentChunk.length > 0) {
+        chunks.push(currentChunk);
+        currentChunk = [];
+        currentKeyCount = 0;
+      }
+
+      const spaceLeft = maxOpsPerBatch - currentChunk.length;
+      const slice = group.slice(offset, offset + spaceLeft);
+      currentChunk.push(...slice);
+      currentKeyCount += 1;
+      offset += slice.length;
+    }
+  }
+
+  if (currentChunk.length > 0) {
+    chunks.push(currentChunk);
+  }
+
+  return chunks;
+}
 
 async function commitBatchedOps(ops: BatchOp[], pathForError: string): Promise<void> {
-  const CHUNK_SIZE = 400;
-  for (let i = 0; i < ops.length; i += CHUNK_SIZE) {
-    const chunk = ops.slice(i, i + CHUNK_SIZE);
+  const chunks = partitionBatchOps(ops);
+  for (const chunk of chunks) {
     const batch = writeBatch(firestore);
     for (const op of chunk) {
       if (op.type === 'set') {
@@ -198,6 +274,7 @@ export async function migrateLocalDbToFirestore(uid: string, localDb: DB): Promi
       (r): BatchOp => ({
         type: 'set',
         ref: subDocRef(uid, 'rdvs', r.id),
+        checkKey: r.pid,
         data: {
           ownerId: uid,
           ...toRdvFields(r),
@@ -210,6 +287,7 @@ export async function migrateLocalDbToFirestore(uid: string, localDb: DB): Promi
       (b): BatchOp => ({
         type: 'set',
         ref: subDocRef(uid, 'bilans', b.id),
+        checkKey: b.pid,
         data: {
           ownerId: uid,
           ...toBilanFields(b),
@@ -484,7 +562,9 @@ export async function syncDbDiffToFirestore(uid: string, prevDb: DB, nextDb: DB)
     await commitBatchedOps(patientWriteOps, subColPath(uid, 'patients'));
   }
 
-  // 2. Dependent subcollections (rdvs, bilans, aiSheets, aiLogs) + patient deletions
+  // 2. Dependent subcollections (rdvs, bilans, aiSheets, aiLogs)
+  // Run recreates' deletes before creates so re-assigned pid docs commit cleanly.
+  const preDeleteOps: BatchOp[] = [];
   const otherOps: BatchOp[] = [];
 
   // Rdvs
@@ -496,6 +576,7 @@ export async function syncDbDiffToFirestore(uid: string, prevDb: DB, nextDb: DB)
       otherOps.push({
         type: 'set',
         ref: subDocRef(uid, 'rdvs', r.id),
+        checkKey: r.pid,
         data: {
           ownerId: uid,
           ...toRdvFields(r),
@@ -504,11 +585,12 @@ export async function syncDbDiffToFirestore(uid: string, prevDb: DB, nextDb: DB)
         },
       });
     } else if (prev.pid !== r.pid) {
-      // pid is immutable in Firestore rules; recreate cleanly if reassigned
-      otherOps.push({type: 'delete', ref: subDocRef(uid, 'rdvs', r.id)});
+      // pid is immutable in Firestore rules; delete first, then recreate cleanly
+      preDeleteOps.push({type: 'delete', ref: subDocRef(uid, 'rdvs', r.id)});
       otherOps.push({
         type: 'set',
         ref: subDocRef(uid, 'rdvs', r.id),
+        checkKey: r.pid,
         data: {
           ownerId: uid,
           ...toRdvFields(r),
@@ -543,6 +625,7 @@ export async function syncDbDiffToFirestore(uid: string, prevDb: DB, nextDb: DB)
       otherOps.push({
         type: 'set',
         ref: subDocRef(uid, 'bilans', b.id),
+        checkKey: b.pid,
         data: {
           ownerId: uid,
           ...toBilanFields(b),
@@ -551,10 +634,11 @@ export async function syncDbDiffToFirestore(uid: string, prevDb: DB, nextDb: DB)
         },
       });
     } else if (prev.pid !== b.pid) {
-      otherOps.push({type: 'delete', ref: subDocRef(uid, 'bilans', b.id)});
+      preDeleteOps.push({type: 'delete', ref: subDocRef(uid, 'bilans', b.id)});
       otherOps.push({
         type: 'set',
         ref: subDocRef(uid, 'bilans', b.id),
+        checkKey: b.pid,
         data: {
           ownerId: uid,
           ...toBilanFields(b),
@@ -648,9 +732,15 @@ export async function syncDbDiffToFirestore(uid: string, prevDb: DB, nextDb: DB)
     }
   }
 
-  otherOps.push(...patientDeleteOps);
+  if (preDeleteOps.length > 0) {
+    await commitBatchedOps(preDeleteOps, practiceDocPath(uid));
+  }
 
   if (otherOps.length > 0) {
     await commitBatchedOps(otherOps, practiceDocPath(uid));
+  }
+
+  if (patientDeleteOps.length > 0) {
+    await commitBatchedOps(patientDeleteOps, subColPath(uid, 'patients'));
   }
 }

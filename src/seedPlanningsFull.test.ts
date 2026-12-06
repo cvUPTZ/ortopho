@@ -174,4 +174,36 @@ test('imports all 15 plannings cleanly without duplicating Oumaima or existing s
   assert.equal(second.addedRdvCount, 0);
   assert.equal(second.addedStaffCount, 0);
   assert.equal(second.addedPatientCount, 0);
+
+  // Partial recovery: if only first 50 seeded RDVs survived a previous failed sync, re-running fills the rest
+  const partialDb: DB = {
+    ...res.nextDb,
+    rdv: res.nextDb.rdv.slice(0, 63),
+  };
+  const recovered = mergeFullPlanningsSchedule(partialDb);
+  assert.equal(recovered.nextDb.rdv.length, res.nextDb.rdv.length);
+  assert.equal(recovered.addedStaffCount, 0);
+  assert.equal(recovered.addedPatientCount, 0);
+});
+
+test('partitionBatchOps groups by pid and caps distinct checkKeys at 8 per Firestore batch', async () => {
+  const {partitionBatchOps} = await import('./firestoreSync');
+  let db = buildSeededDb();
+  const res = mergeFullPlanningsSchedule(db);
+
+  const ops = res.nextDb.rdv.map((r) => ({id: r.id, checkKey: r.pid}));
+  const chunks = partitionBatchOps(ops);
+
+  assert.ok(chunks.length > 1, 'Expected multiple chunks for 775 RDVs');
+  let totalCount = 0;
+  for (const chunk of chunks) {
+    totalCount += chunk.length;
+    assert.ok(chunk.length <= 400, `Chunk exceeded 400 ops: ${chunk.length}`);
+    const distinctPids = new Set(chunk.map((o) => o.checkKey).filter(Boolean));
+    assert.ok(
+      distinctPids.size <= 8,
+      `Chunk exceeded 8 distinct patient checkKeys (${distinctPids.size}), which would breach Firestore 20-read batch rule limit`,
+    );
+  }
+  assert.equal(totalCount, ops.length);
 });

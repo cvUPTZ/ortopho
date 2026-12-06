@@ -192,6 +192,7 @@ export default function App() {
 
   const [printDoc, setPrintDoc] = useState<PrintDoc | null>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
+  const fullPlanningsSyncingRef = useRef(false);
 
   const isLocked = lockedPayload !== null;
   const activeLang: Lang = isLocked ? lockLang : db.lang;
@@ -227,7 +228,7 @@ export default function App() {
   }, []);
 
   const commitDB = useCallback(
-    async (nextDb: DB, pinOverride?: string | null) => {
+    async (nextDb: DB, pinOverride?: string | null): Promise<boolean> => {
       const clean = sanitize(nextDb, nextDb.lang);
       setDb(clean);
       dbRef.current = clean;
@@ -241,12 +242,17 @@ export default function App() {
         lastSyncedDbRef.current = clean;
         const uid = cloudUser.uid;
         pendingSyncCountRef.current += 1;
-        syncQueueRef.current = syncQueueRef.current
+        let syncedOk = true;
+        const job = syncQueueRef.current
           .then(() => syncDbDiffToFirestore(uid, prevSnapshot, clean))
           .then(() => {
             setCloudError('');
           })
           .catch((err) => {
+            syncedOk = false;
+            if (lastSyncedDbRef.current === clean) {
+              lastSyncedDbRef.current = prevSnapshot;
+            }
             const msg = err instanceof Error ? err.message : String(err);
             const isQuota = /quota exceeded/i.test(msg);
             setCloudError(isQuota ? t('cloudQuotaError') : t('cloudErrorBanner'));
@@ -255,7 +261,11 @@ export default function App() {
           .finally(() => {
             pendingSyncCountRef.current = Math.max(0, pendingSyncCountRef.current - 1);
           });
+        syncQueueRef.current = job;
+        await job;
+        return syncedOk;
       }
+      return true;
     },
     [activePin, storageBlocked, cloudUser, showToast, t],
   );
@@ -342,16 +352,33 @@ export default function App() {
                 }
               }
               let fullPlanAdded = 0;
-              if (!hasAppliedFullPlanningsSeed(cloudScope)) {
-                markFullPlanningsSeedApplied(cloudScope);
+              let pendingFullPlanMark = false;
+              if (!hasAppliedFullPlanningsSeed(cloudScope) && !fullPlanningsSyncingRef.current) {
                 const rFull = mergeFullPlanningsSchedule(workingDb);
                 workingDb = rFull.nextDb;
                 fullPlanAdded = rFull.addedRdvCount;
+                if (
+                  rFull.addedRdvCount === 0 &&
+                  rFull.addedStaffCount === 0 &&
+                  rFull.addedPatientCount === 0
+                ) {
+                  markFullPlanningsSeedApplied(cloudScope);
+                } else {
+                  pendingFullPlanMark = true;
+                  fullPlanningsSyncingRef.current = true;
+                }
               }
               let didSeedNow = false;
-              if (totalAdded > 0 || satAdded > 0 || fullPlanAdded > 0) {
+              if (totalAdded > 0 || satAdded > 0 || fullPlanAdded > 0 || pendingFullPlanMark) {
                 didSeedNow = true;
-                void commitDB(workingDb);
+                void commitDB(workingDb).then((ok) => {
+                  if (pendingFullPlanMark) {
+                    fullPlanningsSyncingRef.current = false;
+                    if (ok) {
+                      markFullPlanningsSeedApplied(cloudScope);
+                    }
+                  }
+                });
                 if (fullPlanAdded > 0) {
                   showToast(
                     workingDb.lang === 'ar'

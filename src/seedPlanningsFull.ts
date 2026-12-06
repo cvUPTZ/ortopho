@@ -4,7 +4,7 @@ import type {DB, Patient, Rdv, Staff} from './types';
 import {getStaffDomain, getStaffTarif, timeToMinutes} from './utils';
 
 const PLANNINGS_SEED_ID_PREFIX = 'rdv_plan16_';
-const PLANNINGS_SEED_FLAG_PREFIX = 'ortho_seed_plannings_full_v1_';
+const PLANNINGS_SEED_FLAG_PREFIX = 'ortho_seed_plannings_full_v2_';
 
 // Current week starting Monday 2026-11-30 through Sunday 2026-12-06
 // Matches existing Monday 2026-11-30 & Saturday 2026-12-05 Oumaima schedules.
@@ -1528,7 +1528,10 @@ export interface FullPlanningsMergeResult {
  * - Widens `db.cab.h1` / `db.cab.h2` to at least 08:00–17:00 so all slots display on the grid.
  */
 export function mergeFullPlanningsSchedule(db: DB): FullPlanningsMergeResult {
-  if (db.rdv.some((r) => r.id.startsWith(PLANNINGS_SEED_ID_PREFIX))) {
+  const existingSeededCount = db.rdv.filter((r) =>
+    r.id.startsWith(PLANNINGS_SEED_ID_PREFIX),
+  ).length;
+  if (existingSeededCount >= 500) {
     return {
       nextDb: db,
       addedRdvCount: 0,
