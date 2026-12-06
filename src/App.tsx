@@ -32,6 +32,7 @@ import {PinDialog} from './dialogs/PinDialog';
 import {RdvDialog, type RdvSeed} from './dialogs/RdvDialog';
 import {SettingsDialog} from './dialogs/SettingsDialog';
 import {TherapistsDialog} from './dialogs/TherapistsDialog';
+import {VersementDialog} from './dialogs/VersementDialog';
 import {VoicePlanningDialog} from './dialogs/VoicePlanningDialog';
 import {
   auth,
@@ -181,6 +182,19 @@ export default function App() {
   const [aiSheetDlg, setAiSheetDlg] = useState<{open: boolean; patientId: string | null}>({
     open: false,
     patientId: null,
+  });
+  const [versementDlg, setVersementDlg] = useState<{
+    open: boolean;
+    patientId: string;
+    scopeLabel: string;
+    rdvIds: string[] | null;
+    allowPicker: boolean;
+  }>({
+    open: false,
+    patientId: '',
+    scopeLabel: '',
+    rdvIds: null,
+    allowPicker: false,
   });
   const [aiSessionConsent, setAiSessionConsent] = useState(false);
   const [pinOpen, setPinOpen] = useState(false);
@@ -821,17 +835,62 @@ export default function App() {
     showToast(toastMsg, snapshot);
   };
 
-  const handleAddVersement = (targetRdvIds: string[], amount: number, payDate: string) => {
+  const openVersementDialog = (opts?: {
+    patientId?: string;
+    scopeLabel?: string;
+    rdvIds?: string[] | null;
+    allowPicker?: boolean;
+  }) => {
+    setVersementDlg({
+      open: true,
+      patientId: opts?.patientId ?? '',
+      scopeLabel: opts?.scopeLabel ?? '',
+      rdvIds: opts?.rdvIds === undefined ? null : opts.rdvIds,
+      allowPicker: opts?.allowPicker ?? !opts?.patientId,
+    });
+  };
+
+  const handleAddVersement = (
+    targetRdvIds: string[],
+    amount: number,
+    payDate: string,
+    patientId?: string,
+  ) => {
     const cleanAmount = Math.round(amount);
-    if (targetRdvIds.length === 0 || !Number.isFinite(cleanAmount) || cleanAmount <= 0) return;
-    const targetSet = new Set(targetRdvIds);
+    if (!Number.isFinite(cleanAmount) || cleanAmount <= 0) return;
     const cleanDate = /^\d{4}-\d{2}-\d{2}$/.test(payDate) ? payDate : todayISO();
     const snapshot = structuredClone(db);
 
+    const targetSet = new Set(targetRdvIds);
     const candidates = db.rdv
       .filter((r) => targetSet.has(r.id))
       .sort((a, b) => `${a.date} ${a.heure}`.localeCompare(`${b.date} ${b.heure}`));
-    if (candidates.length === 0) return;
+
+    if (candidates.length === 0) {
+      if (!patientId) return;
+      const pat = db.patients.find((p) => p.id === patientId);
+      if (!pat) return;
+      const staffMember = pat.th ? db.staff.find((s) => s.id === pat.th) : undefined;
+      const advanceRdv: Rdv = {
+        id: makeId('rdv'),
+        pid: pat.id,
+        date: cleanDate,
+        heure: '08:00',
+        statut: 'absent',
+        tarif: 0,
+        pay: [{d: cleanDate, m: cleanAmount}],
+        note: db.lang === 'ar' ? 'دفعة مسبقة (رصيد)' : 'Versement d’avance (crédit)',
+        rno: '',
+        kind: 'suivi',
+        th: pat.th || '',
+        ...(staffMember?.domainId ? {domainId: staffMember.domainId} : {}),
+        dur: 15,
+        rem: '',
+      };
+      void commitDB({...db, rdv: [...db.rdv, advanceRdv]});
+      showToast(t('versementAddedToast'), snapshot);
+      return;
+    }
 
     let remainingToAllocate = cleanAmount;
     const allocations = new Map<string, number>();
@@ -887,9 +946,15 @@ export default function App() {
     const target = db.rdv.find((r) => r.id === rdvId);
     if (!target || payIndex < 0 || payIndex >= target.pay.length) return;
     const snapshot = structuredClone(db);
-    const nextRdv = db.rdv.map((r) =>
-      r.id === rdvId ? {...r, pay: r.pay.filter((_, idx) => idx !== payIndex)} : r,
-    );
+    const remainingPay = target.pay.filter((_, idx) => idx !== payIndex);
+    const isEmptyAdvanceCarrier =
+      target.statut === 'absent' &&
+      target.tarif === 0 &&
+      remainingPay.length === 0 &&
+      !target.rno;
+    const nextRdv = isEmptyAdvanceCarrier
+      ? db.rdv.filter((r) => r.id !== rdvId)
+      : db.rdv.map((r) => (r.id === rdvId ? {...r, pay: remainingPay} : r));
     void commitDB({...db, rdv: nextRdv});
     showToast(t('paymentRemovedToast'), snapshot);
   };
@@ -1171,6 +1236,20 @@ export default function App() {
   const aiSheetPatientObj = aiSheetDlg.patientId
     ? db.patients.find((p) => p.id === aiSheetDlg.patientId) ?? null
     : null;
+  const versementPatientObj = versementDlg.patientId
+    ? db.patients.find((p) => p.id === versementDlg.patientId) ?? null
+    : null;
+  const versementSessions = (() => {
+    if (!versementDlg.open || !versementDlg.patientId) return [];
+    if (versementDlg.rdvIds !== null) {
+      const idSet = new Set(versementDlg.rdvIds);
+      return db.rdv.filter((r) => idSet.has(r.id));
+    }
+    return db.rdv.filter(
+      (r) =>
+        r.pid === versementDlg.patientId && (r.statut !== 'absent' || r.pay.length > 0),
+    );
+  })();
   const bilanPatientName =
     db.patients.find((p) => p.id === bilanDlg.patientId)?.nom ?? '';
 
@@ -1508,6 +1587,9 @@ export default function App() {
               onOpenPatient={(pat) =>
                 setPatientDlg({open: true, patientId: pat?.id ?? null})
               }
+              onOpenVersement={(pid) =>
+                openVersementDialog({patientId: pid, rdvIds: null, allowPicker: false})
+              }
               onPrintDossier={(pid) =>
                 triggerPrint({kind: 'patient', patientId: pid})
               }
@@ -1528,8 +1610,7 @@ export default function App() {
                 triggerPrint({kind: 'statement', patientId: pid})
               }
               onQuickMarkRdvsPaid={handleQuickMarkRdvsPaid}
-              onAddVersement={handleAddVersement}
-              onRemoveVersement={handleRemoveVersement}
+              onOpenVersement={openVersementDialog}
               t={t}
             />
           )}
@@ -1584,10 +1665,36 @@ export default function App() {
           setBilanDlg({open: true, patientId: pid, bilanId: bil?.id ?? null})
         }
         onOpenRdv={(rdv) => setRdvDlg({open: true, rdvId: rdv.id})}
+        onOpenVersement={(pid) =>
+          openVersementDialog({patientId: pid, rdvIds: null, allowPicker: false})
+        }
         onOrient={(pid) => setOrientDlg({open: true, patientId: pid})}
         onPrintDossier={(pid) => triggerPrint({kind: 'patient', patientId: pid})}
         aiReady={aiReady}
         onOpenAiSheet={(pat) => openAiSheetOrSettings(pat.id)}
+        t={t}
+      />
+
+      <VersementDialog
+        open={versementDlg.open}
+        patient={versementPatientObj}
+        db={db}
+        allowPatientPicker={versementDlg.allowPicker}
+        scopeLabel={versementDlg.scopeLabel || t('versementAllPatientScope')}
+        sessions={versementSessions}
+        lang={db.lang}
+        onClose={() => setVersementDlg((prev) => ({...prev, open: false}))}
+        onSelectPatient={(pid) =>
+          setVersementDlg((prev) => ({
+            ...prev,
+            patientId: pid,
+            scopeLabel: '',
+            rdvIds: null,
+          }))
+        }
+        onAddVersement={handleAddVersement}
+        onRemoveVersement={handleRemoveVersement}
+        onOpenRdv={(rdv) => setRdvDlg({open: true, rdvId: rdv.id})}
         t={t}
       />
 

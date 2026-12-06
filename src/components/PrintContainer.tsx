@@ -605,31 +605,41 @@ export const PrintContainer: React.FC<PrintContainerProps> = ({db, doc, t}) => {
                         {heure}
                       </td>
                       {cols.map((d) => {
-                        const startingRdvs: Rdv[] = staffRdvs.filter(
-                          (r) => r.date === d && timeToMinutes(r.heure) === slotMin,
-                        );
-                        const ongoingRdvs: Rdv[] =
-                          startingRdvs.length === 0
+                        const slotDur = Math.max(10, Math.min(120, Number(db.cab.dur) || 30));
+                        const h1Min = timeToMinutes(db.cab.h1 || '08:00');
+                        const isAlignedSlot = (slotMin - h1Min) % slotDur === 0;
+                        const cellRdvs: Rdv[] = staffRdvs.filter((r) => {
+                          if (r.date !== d) return false;
+                          const start = timeToMinutes(r.heure);
+                          const rDur = Math.max(5, Number(r.dur) || slotDur);
+                          const end = start + rDur;
+                          const startsHere = start === slotMin;
+                          const continuesHere =
+                            rDur > slotDur && isAlignedSlot && start < slotMin && end > slotMin;
+                          return startsHere || continuesHere;
+                        });
+                        const ongoingShortRdvs: Rdv[] =
+                          cellRdvs.length === 0
                             ? staffRdvs.filter((r) => {
                                 if (r.date !== d) return false;
                                 const start = timeToMinutes(r.heure);
-                                const end = start + Math.max(5, Number(r.dur) || 30);
+                                const end = start + Math.max(5, Number(r.dur) || slotDur);
                                 return start < slotMin && end > slotMin;
                               })
                             : [];
 
-                        if (startingRdvs.length > 0) {
+                        if (cellRdvs.length > 0) {
                           return (
                             <td
                               key={d}
                               className="border border-neutral-300 px-1.5 py-1 align-top break-words bg-neutral-50/40"
                             >
-                              {startingRdvs.map((r) => {
+                              {cellRdvs.map((r) => {
                                 const pat = db.patients.find((p) => p.id === r.pid);
                                 const endTime = minutesToTime(timeToMinutes(r.heure) + r.dur);
                                 return (
                                   <div
-                                    key={r.id}
+                                    key={`${r.id}-${slotMin}`}
                                     className={`mb-1 last:mb-0 ${r.kind === 'diag' ? 'italic' : ''}`}
                                   >
                                     <div className="text-[9px] tabular-nums font-semibold text-neutral-700 leading-tight">
@@ -650,7 +660,7 @@ export const PrintContainer: React.FC<PrintContainerProps> = ({db, doc, t}) => {
                           );
                         }
 
-                        if (ongoingRdvs.length > 0) {
+                        if (ongoingShortRdvs.length > 0) {
                           return (
                             <td
                               key={d}

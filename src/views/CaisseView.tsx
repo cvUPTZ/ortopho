@@ -7,9 +7,9 @@ import {
   List,
   Printer,
   Search,
+  Wallet,
 } from 'lucide-react';
 import {PaymentMatrix} from '../components/PaymentMatrix';
-import {VersementDialog} from '../dialogs/VersementDialog';
 import type {TranslationKey} from '../i18n';
 import type {BillingMode, DB, Patient, Rdv} from '../types';
 import {
@@ -29,8 +29,12 @@ interface CaisseViewProps {
   onOpenRdv: (rdv: Rdv) => void;
   onPrintStatement: (patientId: string) => void;
   onQuickMarkRdvsPaid: (rdvIds: string[], toastMsg: string) => void;
-  onAddVersement: (targetRdvIds: string[], amount: number, payDate: string) => void;
-  onRemoveVersement: (rdvId: string, payIndex: number) => void;
+  onOpenVersement: (opts?: {
+    patientId?: string;
+    scopeLabel?: string;
+    rdvIds?: string[] | null;
+    allowPicker?: boolean;
+  }) => void;
   t: (key: TranslationKey) => string;
 }
 
@@ -56,8 +60,7 @@ export const CaisseView: React.FC<CaisseViewProps> = ({
   onOpenRdv,
   onPrintStatement,
   onQuickMarkRdvsPaid,
-  onAddVersement,
-  onRemoveVersement,
+  onOpenVersement,
   t,
 }) => {
   const lang = db.lang;
@@ -69,12 +72,6 @@ export const CaisseView: React.FC<CaisseViewProps> = ({
   const [expandedPids, setExpandedPids] = useState<Set<string>>(() => new Set());
   const [ledgerPage, setLedgerPage] = useState(1);
   const [balancesPage, setBalancesPage] = useState(1);
-  const [versementModal, setVersementModal] = useState<{
-    open: boolean;
-    patientId: string;
-    scopeLabel: string;
-    rdvIds: string[];
-  }>({open: false, patientId: '', scopeLabel: '', rdvIds: []});
 
   const patientMap = useMemo(() => new Map(db.patients.map((p) => [p.id, p])), [db.patients]);
 
@@ -192,30 +189,30 @@ export const CaisseView: React.FC<CaisseViewProps> = ({
   };
 
   const openVersement = (patient: Patient, scopeLabel: string, rdvIds: string[]) => {
-    setVersementModal({
-      open: true,
+    onOpenVersement({
       patientId: patient.id,
       scopeLabel,
       rdvIds,
+      allowPicker: false,
     });
   };
 
-  const versementPatient = versementModal.patientId
-    ? patientMap.get(versementModal.patientId) ?? null
-    : null;
-  const versementSessions = useMemo(() => {
-    if (!versementModal.open) return [];
-    const idSet = new Set(versementModal.rdvIds);
-    return db.rdv.filter((r) => idSet.has(r.id));
-  }, [db.rdv, versementModal.open, versementModal.rdvIds]);
-
   return (
     <div className="space-y-5">
-      {/* Caisse Header + Segmented View Switcher */}
+      {/* Caisse Header + Global + Versement + Segmented View Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-bold tracking-tight">{t('navCaisse')}</h1>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => onOpenVersement({allowPicker: true})}
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg accent-bg px-3.5 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0"
+          >
+            <Wallet className="h-4 w-4" />
+            <span>{t('versementBtn')}</span>
+          </button>
+
           <div
             role="tablist"
             aria-label={t('navCaisse')}
@@ -598,6 +595,20 @@ export const CaisseView: React.FC<CaisseViewProps> = ({
                             ? formatCurrency(balance, lang)
                             : `${t('creditLabel')} ${formatCurrency(Math.abs(balance), lang)}`}
                         </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onOpenVersement({
+                              patientId: patient.id,
+                              rdvIds: null,
+                              allowPicker: false,
+                            })
+                          }
+                          className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap"
+                        >
+                          <Wallet className="h-3.5 w-3.5" />
+                          <span>{t('versementBtn')}</span>
+                        </button>
                         {balance > 0 && unpaidIds.length > 0 && (
                           <button
                             type="button"
@@ -651,19 +662,6 @@ export const CaisseView: React.FC<CaisseViewProps> = ({
           </section>
         </div>
       )}
-
-      <VersementDialog
-        open={versementModal.open}
-        patient={versementPatient}
-        scopeLabel={versementModal.scopeLabel}
-        sessions={versementSessions}
-        lang={lang}
-        onClose={() => setVersementModal((prev) => ({...prev, open: false}))}
-        onAddVersement={onAddVersement}
-        onRemoveVersement={onRemoveVersement}
-        onOpenRdv={onOpenRdv}
-        t={t}
-      />
     </div>
   );
 };

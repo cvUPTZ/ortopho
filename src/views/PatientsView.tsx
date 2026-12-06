@@ -1,5 +1,5 @@
 import React, {useMemo, useRef, useState} from 'react';
-import {Plus, Printer, Search, X} from 'lucide-react';
+import {Plus, Printer, Search, Wallet, X} from 'lucide-react';
 import {HighlightText} from '../components/HighlightText';
 import type {TranslationKey} from '../i18n';
 import {
@@ -13,6 +13,7 @@ import {formatAge, formatCurrency, patientFinancials} from '../utils';
 interface PatientsViewProps {
   db: DB;
   onOpenPatient: (patient: Patient | null) => void;
+  onOpenVersement: (patientId: string) => void;
   onPrintDossier: (patientId: string) => void;
   t: (key: TranslationKey) => string;
 }
@@ -20,6 +21,7 @@ interface PatientsViewProps {
 export const PatientsView: React.FC<PatientsViewProps> = ({
   db,
   onOpenPatient,
+  onOpenVersement,
   onPrintDossier,
   t,
 }) => {
@@ -261,14 +263,25 @@ export const PatientsView: React.FC<PatientsViewProps> = ({
                         )}
                       </td>
                       <td className="px-4 py-3 text-end whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => onPrintDossier(pat.id)}
-                          aria-label={`${t('fullDossierPrint')} — ${pat.nom}`}
-                          className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                        >
-                          <Printer className="h-4 w-4" />
-                        </button>
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onOpenVersement(pat.id)}
+                            title={`${t('versementBtn')} — ${pat.nom}`}
+                            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+                          >
+                            <Wallet className="h-3.5 w-3.5" />
+                            <span>{t('versementBtn')}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onPrintDossier(pat.id)}
+                            aria-label={`${t('fullDossierPrint')} — ${pat.nom}`}
+                            className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                          >
+                            <Printer className="h-4 w-4" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );

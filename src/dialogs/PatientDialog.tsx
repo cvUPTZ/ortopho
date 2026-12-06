@@ -1,12 +1,18 @@
 import React, {useMemo, useState} from 'react';
-import {Calendar, FileText, Lock, Printer, Route, Sparkles, Trash2} from 'lucide-react';
+import {Calendar, FileText, Lock, Printer, Route, Sparkles, Trash2, Wallet} from 'lucide-react';
 import {ConfirmDialog} from '../components/ConfirmDialog';
 import {Modal} from '../components/Modal';
 import {TherapistSelectOptions} from '../components/TherapistSelectOptions';
 import {ANAMNESE_FIELDS, BILAN_TYPES, PATHOLOGIES, STAGES_ORDER, type TranslationKey} from '../i18n';
 import {emptyAnamnese, makeId} from '../storage';
 import type {Anamnese, Bilan, DB, Patient, Rdv, Stage} from '../types';
-import {formatAge, formatDateShort, normalizeSearch} from '../utils';
+import {
+  formatAge,
+  formatCurrency,
+  formatDateShort,
+  normalizeSearch,
+  patientFinancials,
+} from '../utils';
 
 interface PatientDialogProps {
   open: boolean;
@@ -17,6 +23,7 @@ interface PatientDialogProps {
   onDelete: (patientId: string) => void;
   onOpenBilan: (patientId: string, bilan: Bilan | null) => void;
   onOpenRdv: (rdv: Rdv) => void;
+  onOpenVersement: (patientId: string) => void;
   onOrient: (patientId: string) => void;
   onPrintDossier: (patientId: string) => void;
   aiReady: boolean;
@@ -35,6 +42,7 @@ export const PatientDialog: React.FC<PatientDialogProps> = ({
   onDelete,
   onOpenBilan,
   onOpenRdv,
+  onOpenVersement,
   onOrient,
   onPrintDossier,
   aiReady,
@@ -104,10 +112,15 @@ export const PatientDialog: React.FC<PatientDialogProps> = ({
     () =>
       patient
         ? db.rdv
-            .filter((r) => r.pid === patient.id)
+            .filter((r) => r.pid === patient.id && !(r.statut === 'absent' && r.tarif === 0))
             .sort((a, b) => `${b.date} ${b.heure}`.localeCompare(`${a.date} ${a.heure}`))
         : [],
     [db.rdv, patient],
+  );
+
+  const patientFin = useMemo(
+    () => (patient ? patientFinancials(db, patient.id) : null),
+    [db, patient],
   );
 
   const commitSave = () => {
@@ -175,6 +188,14 @@ export const PatientDialog: React.FC<PatientDialogProps> = ({
                   >
                     <Trash2 className="h-4 w-4" />
                     <span>{t('delete')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenVersement(patient.id)}
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-700 whitespace-nowrap"
+                  >
+                    <Wallet className="h-4 w-4" />
+                    <span>{t('versementBtn')}</span>
                   </button>
                   <button
                     type="button"
@@ -553,6 +574,42 @@ export const PatientDialog: React.FC<PatientDialogProps> = ({
 
         {tab === 'seances' && patient && (
           <div className="space-y-3">
+            {patientFin && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 px-3.5 py-2.5 text-xs">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 tabular-nums">
+                  <span>
+                    <span className="text-slate-500 dark:text-slate-400">{t('colPaid')} : </span>
+                    <strong className="text-emerald-700 dark:text-emerald-400">
+                      {formatCurrency(patientFin.paid, lang)}
+                    </strong>
+                  </span>
+                  <span>
+                    <span className="text-slate-500 dark:text-slate-400">{t('colBalance')} : </span>
+                    <strong
+                      className={
+                        patientFin.balance > 0
+                          ? 'text-rose-700 dark:text-rose-400'
+                          : patientFin.balance < 0
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : ''
+                      }
+                    >
+                      {patientFin.balance < 0
+                        ? `${t('creditLabel')} ${formatCurrency(Math.abs(patientFin.balance), lang)}`
+                        : formatCurrency(patientFin.balance, lang)}
+                    </strong>
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onOpenVersement(patient.id)}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg accent-bg px-3 py-1.5 text-xs font-semibold whitespace-nowrap"
+                >
+                  <Wallet className="h-3.5 w-3.5" />
+                  <span>{t('versementBtn')}</span>
+                </button>
+              </div>
+            )}
             {patientRdvs.length === 0 ? (
               <p className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">
                 {t('noSeancesYet')}

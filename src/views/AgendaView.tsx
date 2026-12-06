@@ -117,6 +117,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
     return db.rdv
       .filter((r) => {
         if (r.date !== selectedDate) return false;
+        if (r.statut === 'absent' && r.tarif === 0) return false;
         if (effectiveFilterTh !== '') return r.th === effectiveFilterTh;
         if (effectiveFilterSpec !== '') return filteredStaffIds.has(r.th);
         return true;
@@ -692,12 +693,23 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                             )}
                           </td>
                           {dayColumns.map((col) => {
+                            const h1Min = timeToMinutes(db.cab.h1 || '08:00');
+                            const isAlignedSlot = (slotMin - h1Min) % slotDur === 0;
                             const colDayRdvs = dayRdvs.filter((r) =>
                               col.isUnassigned ? !r.th || !staffIdSet.has(r.th) : r.th === col.id,
                             );
                             const cellRdvs = colDayRdvs.filter((r) => {
-                              const rMin = timeToMinutes(r.heure);
-                              return rMin >= slotMin && rMin < nextSlotMin;
+                              const rStart = timeToMinutes(r.heure);
+                              const rDur = Math.max(5, Number(r.dur) || slotDur);
+                              const rEnd = rStart + rDur;
+                              const startsHere = rStart >= slotMin && rStart < nextSlotMin;
+                              const continuesHere =
+                                r.statut !== 'absent' &&
+                                rDur > slotDur &&
+                                isAlignedSlot &&
+                                rStart < slotMin &&
+                                rEnd > slotMin;
+                              return startsHere || continuesHere;
                             });
                             const activeOverlap = colDayRdvs.some((r) => {
                               if (r.statut === 'absent') return false;
@@ -725,7 +737,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
 
                                     return (
                                       <div
-                                        key={rdv.id}
+                                        key={`${rdv.id}-${slotMin}`}
                                         className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/90 dark:bg-slate-800/70 p-2 space-y-1.5"
                                       >
                                         <button
@@ -1317,31 +1329,43 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                                   {heure}
                                 </td>
                                 {weekDayRows.map((d) => {
-                                  const startingRdvs = staffRdvs.filter(
-                                    (r) => r.date === d && timeToMinutes(r.heure) === slotMin,
-                                  );
-                                  const ongoingRdvs =
-                                    startingRdvs.length === 0
+                                  const h1Min = timeToMinutes(db.cab.h1 || '08:00');
+                                  const isAlignedSlot = (slotMin - h1Min) % slotDur === 0;
+                                  const cellRdvs = staffRdvs.filter((r) => {
+                                    if (r.date !== d) return false;
+                                    const start = timeToMinutes(r.heure);
+                                    const rDur = Math.max(5, Number(r.dur) || slotDur);
+                                    const end = start + rDur;
+                                    const startsHere = start === slotMin;
+                                    const continuesHere =
+                                      rDur > slotDur &&
+                                      isAlignedSlot &&
+                                      start < slotMin &&
+                                      end > slotMin;
+                                    return startsHere || continuesHere;
+                                  });
+                                  const ongoingShortRdvs =
+                                    cellRdvs.length === 0
                                       ? staffRdvs.filter((r) => {
                                           if (r.date !== d) return false;
                                           const start = timeToMinutes(r.heure);
-                                          const end = start + Math.max(5, Number(r.dur) || 30);
+                                          const end = start + Math.max(5, Number(r.dur) || slotDur);
                                           return start < slotMin && end > slotMin;
                                         })
                                       : [];
 
                                   return (
                                     <td key={d} className="px-2 py-1.5 align-top">
-                                      {startingRdvs.length > 0 ? (
+                                      {cellRdvs.length > 0 ? (
                                         <div className="space-y-1">
-                                          {startingRdvs.map((r) => {
+                                          {cellRdvs.map((r) => {
                                             const patName = getPatientName(db, r.pid);
                                             const endTime = minutesToTime(
                                               timeToMinutes(r.heure) + r.dur,
                                             );
                                             return (
                                               <button
-                                                key={r.id}
+                                                key={`${r.id}-${slotMin}`}
                                                 type="button"
                                                 onClick={() => onOpenRdv(r)}
                                                 className={`block w-full rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-2 py-1 text-start hover:border-blue-500 transition-colors ${
@@ -1361,7 +1385,7 @@ export const AgendaView: React.FC<AgendaViewProps> = ({
                                             );
                                           })}
                                         </div>
-                                      ) : ongoingRdvs.length > 0 ? (
+                                      ) : ongoingShortRdvs.length > 0 ? (
                                         <div className="flex min-h-8 items-center justify-center rounded-md bg-slate-100/70 dark:bg-slate-800/40 text-slate-400 dark:text-slate-500">
                                           ↳
                                         </div>

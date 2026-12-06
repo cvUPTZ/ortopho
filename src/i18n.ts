@@ -457,6 +457,12 @@ const fr = {
   versementAddedToast: 'Versement enregistré.',
   versementLastLabel: 'Dernier versement',
   versementPlannedBilledLabel: 'Prévu',
+  versementSelectPatientLabel: 'Sélectionner un patient',
+  versementChangePatientBtn: 'Changer de patient',
+  versementAllPatientScope: 'Compte patient (global)',
+  versementAdvanceNote:
+    'Aucune séance enregistrée pour ce patient : ce versement sera enregistré comme avance (crédit) sur son compte.',
+  versementAdvanceBadge: 'Avance / Crédit',
 
   // Statistiques
   statsCollected12m: 'Encaissements des 12 derniers mois',
@@ -1103,6 +1109,12 @@ const ar: typeof fr = {
   versementAddedToast: 'تم تسجيل الدفعة.',
   versementLastLabel: 'آخر دفعة',
   versementPlannedBilledLabel: 'المبرمج',
+  versementSelectPatientLabel: 'اختر مريضاً',
+  versementChangePatientBtn: 'تغيير المريض',
+  versementAllPatientScope: 'حساب المريض (شامل)',
+  versementAdvanceNote:
+    'لا توجد حصص مسجلة لهذا المريض بعد: سيتم تسجيل هذه الدفعة كتسبيق (رصيد دائن) في حسابه.',
+  versementAdvanceBadge: 'تسبيق / رصيد',
 
   // Statistiques
   statsCollected12m: 'التحصيلات خلال آخر 12 شهراً',
